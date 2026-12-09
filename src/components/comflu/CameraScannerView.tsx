@@ -15,9 +15,14 @@ import {
   Star,
   Check,
   Tag,
+  Search,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import { formatUSD, getBestOffer, getMaxSavings, getTotalPrice } from '../../utils/pricing';
+import {
+  refineScanResultByQuery,
+  scanImageClientSide,
+} from '../../utils/visualScanner';
 import { CameraScanResult } from '../../types/commerce';
 
 const RECENT_SCANS_KEY = 'comflu_recent_scans_v1';
@@ -34,6 +39,7 @@ export const CameraScannerView: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const viewfinderRef = useRef<HTMLDivElement | null>(null);
+  const lastMatchedNameRef = useRef<string | null>(null);
 
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [cameraReady, setCameraReady] = useState(false);
@@ -57,6 +63,7 @@ export const CameraScannerView: React.FC = () => {
   const [previewSnapshot, setPreviewSnapshot] = useState<string | null>(null);
   const [resultTab, setResultTab] = useState<'stores' | 'dupes'>('stores');
   const [shutterFlash, setShutterFlash] = useState(false);
+  const [refineQuery, setRefineQuery] = useState('');
 
   // Recent scans history (kept lightweight in session/localStorage)
   const [recentScans, setRecentScans] = useState<CameraScanResult[]>(() => {
@@ -219,45 +226,47 @@ export const CameraScannerView: React.FC = () => {
 
   const identifyImageBase64 = async (
     dataUrl: string,
-    coords?: { x: number; y: number }
+    coords?: { x: number; y: number },
+    hint?: string
   ) => {
     setIsAnalyzing(true);
     setScanError(null);
     setPreviewSnapshot(dataUrl);
     setResultTab('stores');
+    setRefineQuery('');
 
     try {
-      const response = await fetch('/api/visual-search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: dataUrl,
-          mimeType: 'image/jpeg',
-          ...(coords ? { focusX: coords.x, focusY: coords.y } : {}),
-        }),
+      const matched = await scanImageClientSide(dataUrl, {
+        focusX: coords?.x ?? 50,
+        focusY: coords?.y ?? 46,
+        hint,
+        lastMatchedName: lastMatchedNameRef.current,
       });
 
-      const payload = await response.json();
-      if (!response.ok || !payload?.success || !payload?.result) {
-        throw new Error(
-          payload?.error || 'Could not recognize the product. Try turning on the flashlight.'
-        );
-      }
-
-      const matched: CameraScanResult = {
-        ...payload.result,
-        capturedImageUrl: dataUrl,
-      };
+      lastMatchedNameRef.current = matched.name;
       setCameraResult(matched);
       persistRecentScan(matched);
       pushToast(`Matched · ${matched.brand}`, matched.name, 'cyan');
-    } catch (err: any) {
-      setScanError(
-        err?.message || 'Unable to identify this item. Hold steady and try again.'
-      );
+    } catch {
+      setScanError('Unable to scan this frame. Hold steady and try again.');
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  const handleRefineProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = refineQuery.trim();
+    if (!cleaned || !state.cameraResult) return;
+    const updated = refineScanResultByQuery(
+      cleaned,
+      state.cameraResult.capturedImageUrl || previewSnapshot || ''
+    );
+    lastMatchedNameRef.current = updated.name;
+    setCameraResult(updated);
+    persistRecentScan(updated);
+    setRefineQuery('');
+    pushToast(`Updated · ${updated.brand}`, updated.name, 'cyan');
   };
 
   const handleCaptureFrame = () => {
@@ -304,6 +313,7 @@ export const CameraScannerView: React.FC = () => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const fileHint = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -317,7 +327,7 @@ export const CameraScannerView: React.FC = () => {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        identifyImageBase64(canvas.toDataURL('image/jpeg', 0.86));
+        identifyImageBase64(canvas.toDataURL('image/jpeg', 0.86), undefined, fileHint);
       };
       img.src = String(reader.result || '');
     };
@@ -731,6 +741,28 @@ export const CameraScannerView: React.FC = () => {
 
             {/* Scrollable Comparison Body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+              {/* Quick Refine Bar for Exact Model Lookup */}
+              <form onSubmit={handleRefineProduct} className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                  <input
+                    type="text"
+                    value={refineQuery}
+                    onChange={(e) => setRefineQuery(e.target.value)}
+                    placeholder="Refine product name or model..."
+                    aria-label="Refine product name or model"
+                    className="h-9 w-full rounded-xl border border-white/[0.1] bg-zinc-900/75 pl-8 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-cyan-400/55"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={!refineQuery.trim()}
+                  className="h-9 shrink-0 rounded-xl border border-white/[0.12] bg-white/[0.06] px-3 text-xs font-medium text-zinc-100 transition-colors hover:border-cyan-400/50 hover:bg-white/[0.12] disabled:opacity-40"
+                >
+                  Match
+                </button>
+              </form>
+
               {/* Verified Lowest Price Spotlight */}
               <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-500/[0.1] via-zinc-900/60 to-zinc-950/90 p-3.5">
                 <div className="flex items-center justify-between gap-3">

@@ -7,6 +7,7 @@ import {
   generateBudgetAlternatives,
   generateStoreOffersForPrice,
 } from '../../utils/pricing';
+import { scanImageClientSide } from '../../utils/visualScanner';
 
 const COVERS = [
   { label: 'Studio Audio', url: MEDIA_ASSETS.studioHeadphones },
@@ -39,47 +40,21 @@ export const SimplePostView: React.FC = () => {
     pushToast('Video ready', file.name, 'cyan');
   };
 
-  // Capture a frame from the selected cover image and run real /api/visual-search
+  // Analyze selected cover frame client-side with zero backend /api calls
   const handleAutoDetectFromCover = async () => {
     setIsScanningFrame(true);
     try {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('Could not load frame'));
-        img.src = coverUrl;
-      });
+      const selectedCover = COVERS.find((c) => c.url === coverUrl);
+      const hintText = [selectedCover?.label || '', fileName, title].filter(Boolean).join(' ');
+      const detected = await scanImageClientSide(coverUrl, { hint: hintText });
 
-      const canvas = document.createElement('canvas');
-      const maxW = 720;
-      const scale = img.width > maxW ? maxW / img.width : 1;
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas unavailable');
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-
-      const response = await fetch('/api/visual-search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageBase64: dataUrl, mimeType: 'image/jpeg' }),
-      });
-      const payload = await response.json();
-
-      if (!response.ok || !payload?.success || !payload?.result) {
-        throw new Error(payload?.error || 'Auto-detect unavailable right now.');
-      }
-
-      const detected = payload.result;
-      setProductName(detected.name || 'Featured Product');
-      if (!title.trim()) setTitle(detected.name || 'Shoppable Reel');
+      setProductName(detected.name);
+      if (!title.trim()) setTitle(detected.name);
       const lowest = detected.offers?.[0]?.price;
       if (lowest) setPrice(String(Math.round(lowest)));
       pushToast(`Identified · ${detected.brand}`, 'Retailer links ready to publish', 'cyan');
-    } catch (err: any) {
-      pushToast('Detection failed', err?.message || 'Enter product details manually.', 'amber');
+    } catch {
+      pushToast('Enter product details', 'Type any product name to generate store links.', 'amber');
     } finally {
       setIsScanningFrame(false);
     }
