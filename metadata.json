@@ -1,0 +1,6 @@
+{
+  "name": "Vible Ads",
+  "description": "Next-gen AI video commerce and Creator Studio platform with Apple Glassmorphism UI, real-time Gemini Vision product scanning, dynamic creator earnings and Turkish e-commerce marketplace integration.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
