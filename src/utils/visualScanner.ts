@@ -71,23 +71,39 @@ export async function scanProductFromImage(
     };
   }
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 28000);
+  const mimeMatch = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
+  const mimeType = mimeMatch?.[1] || 'image/jpeg';
+
+  const executeFetch = async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 28000);
+    try {
+      return await fetch('/api/visual-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          imageBase64: imageDataUrl,
+          mimeType,
+          focusX,
+          focusY,
+          hint: options?.hint || '',
+          barcode: detectedBarcode || '',
+        }),
+        signal: controller.signal,
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
 
   try {
-    const response = await fetch('/api/visual-search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        imageBase64: imageDataUrl,
-        mimeType: 'image/jpeg',
-        focusX,
-        focusY,
-        hint: options?.hint || '',
-        barcode: detectedBarcode || '',
-      }),
-      signal: controller.signal,
-    });
+    let response = await executeFetch();
+
+    // Automatic single retry on transient 502/503/504 spikes (common on cold starts / published hosts)
+    if (response.status === 502 || response.status === 503 || response.status === 504) {
+      await new Promise((r) => window.setTimeout(r, 650));
+      response = await executeFetch();
+    }
 
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
 
@@ -104,7 +120,7 @@ export async function scanProductFromImage(
       return {
         ok: false,
         error:
-          'Canlı görsel analiz servisi bu ortamda aktif değil. Aşağıya ürün adını veya barkodunu yazarak anında mağaza karşılaştırması yapabilirsiniz.',
+          'Canlı görsel analiz API’sine ulaşılamadı. Aşağıya ürün adını yazarak anında mağaza karşılaştırması yapabilirsiniz.',
         reason: 'offline-static',
         detectedBarcode,
       };
@@ -116,7 +132,7 @@ export async function scanProductFromImage(
       const serverMsg =
         typeof payload?.error === 'string' && payload.error.trim()
           ? payload.error.trim()
-          : 'Karedeki ürün net tespit edilemedi. Daha aydınlık ve yakın açıdan tekrar deneyin.';
+          : 'Fotoğraf şu an çözümlenemedi. Tekrar deneyin veya aşağıya ürün adını yazın.';
 
       return {
         ok: false,
@@ -138,19 +154,17 @@ export async function scanProductFromImage(
     if (err?.name === 'AbortError') {
       return {
         ok: false,
-        error: 'Analiz zaman aşımına uğradı. Daha net bir açıdan tekrar deneyin.',
+        error: 'Analiz zaman aşımına uğradı. "Tekrar Dene"ye basın veya ürün adını yazın.',
         reason: 'timeout',
         detectedBarcode,
       };
     }
     return {
       ok: false,
-      error: 'Bağlantı kesildi. Lütfen tekrar tarayın veya aşağıdan ürün adını arayın.',
+      error: 'Bağlantı kesildi. "Tekrar Dene"ye basın veya aşağıdan ürün adını arayın.',
       reason: 'api-error',
       detectedBarcode,
     };
-  } finally {
-    window.clearTimeout(timer);
   }
 }
 

@@ -1,37 +1,26 @@
 import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
+import { GoogleGenAI } from '@google/genai';
 import { SEED_REELS } from './src/data/seedReels.js';
+import {
+  getServerGenAI,
+  runPriceQueryAnalysis,
+  runVisualProductSearch,
+} from './src/server/visualIntelligence.js';
 
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 // Body parser
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// Lazy GoogleGenAI client
-let genAIClient: GoogleGenAI | null = null;
+// Shared GoogleGenAI client
 function getGenAI(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || apiKey.trim() === '') {
-    return null;
-  }
-  if (!genAIClient) {
-    genAIClient = new GoogleGenAI({
-      apiKey: apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return genAIClient;
+  return getServerGenAI();
 }
 
 // Health check
@@ -183,11 +172,11 @@ let currentActiveUserId: string | null = null;
 const GOOGLE_CLIENT_ID =
   process.env.AUTH_GOOGLE_ID ||
   process.env.GOOGLE_CLIENT_ID ||
-  '36152078424-88pcm07e4d0f8lblqb5oepppsehikqv4.apps.googleusercontent.com';
+  '';
 const GOOGLE_CLIENT_SECRET =
   process.env.AUTH_GOOGLE_SECRET ||
   process.env.GOOGLE_CLIENT_SECRET ||
-  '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';
+  '';
 
 function getBaseUrl(req: express.Request) {
   if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
@@ -886,307 +875,6 @@ Context: ${videoTitle || promptContext || 'Product in video'}`;
   }
 });
 
-// Shared helpers for Turkish E-Commerce Price Intelligence
-function normalizeTRCategory(raw: string): 'Kozmetik' | 'Teknoloji' | 'Moda' | 'Ev & Yaşam' {
-  const lower = String(raw || '').toLowerCase();
-  if (
-    lower.includes('kozmetik') ||
-    lower.includes('beauty') ||
-    lower.includes('skin') ||
-    lower.includes('cilt') ||
-    lower.includes('parfüm') ||
-    lower.includes('makyaj') ||
-    lower.includes('bakım')
-  ) {
-    return 'Kozmetik';
-  }
-  if (
-    lower.includes('moda') ||
-    lower.includes('fashion') ||
-    lower.includes('giyim') ||
-    lower.includes('ayakkab') ||
-    lower.includes('çanta') ||
-    lower.includes('gözlük') ||
-    lower.includes('tekstil')
-  ) {
-    return 'Moda';
-  }
-  if (
-    lower.includes('ev') ||
-    lower.includes('yaşam') ||
-    lower.includes('home') ||
-    lower.includes('mutfak') ||
-    lower.includes('kahve') ||
-    lower.includes('termos') ||
-    lower.includes('mobilya')
-  ) {
-    return 'Ev & Yaşam';
-  }
-  return 'Teknoloji';
-}
-
-function buildTRStoreUrl(store: string, queryName: string): string {
-  const q = encodeURIComponent(queryName.trim());
-  const s = store.toLowerCase();
-  if (s.includes('hepsi')) return `https://www.hepsiburada.com/ara?q=${q}`;
-  if (s.includes('amazon')) return `https://www.amazon.com.tr/s?k=${q}`;
-  if (s.includes('n11')) return `https://www.n11.com/arama?q=${q}`;
-  return `https://www.trendyol.com/sr?q=${q}`;
-}
-
-function normalizeVisualSearchPayload(parsed: any) {
-  const productName = String(parsed.name || 'Tespit Edilen Ürün').trim();
-  const productBrand = String(parsed.brand || productName.split(' ')[0] || 'Markasız').trim();
-  const productVariant = String(parsed.variant || 'Standart').trim();
-  const searchQuery = String(parsed.searchQuery || productName).trim();
-  const observedDetails = String(parsed.observedDetails || '').trim();
-
-  const allowedStores = ['Trendyol', 'Hepsiburada', 'Amazon TR', 'N11'] as const;
-  const rawOffers = Array.isArray(parsed.offers) ? parsed.offers : [];
-
-  const usedStores = new Set<string>();
-  const normalizedOffers: any[] = [];
-  const rawPrices = rawOffers
-    .map((o: any) => Number(o?.price))
-    .filter((p: number) => Number.isFinite(p) && p >= 25);
-  const baseEstimatedPrice = Math.max(
-    49,
-    Math.round(rawPrices[0] || Number(parsed.fairRangeMin) || 990)
-  );
-
-  for (let idx = 0; idx < allowedStores.length; idx++) {
-    const storeLabel = allowedStores[idx];
-    const match = rawOffers.find((o: any) => {
-      const s = String(o?.store || '').toLowerCase();
-      return s.includes(storeLabel.toLowerCase().split(' ')[0]);
-    });
-
-    if (usedStores.has(storeLabel)) continue;
-    usedStores.add(storeLabel);
-
-    const price = Math.max(
-      29,
-      Math.round(
-        Number(match?.price) > 20
-          ? Number(match.price)
-          : baseEstimatedPrice * (idx === 0 ? 0.96 : idx === 1 ? 0.99 : idx === 2 ? 1.02 : 1.05)
-      )
-    );
-    const shippingCost = Math.max(
-      0,
-      Math.round(
-        match?.shippingCost !== undefined ? Number(match.shippingCost) : idx === 3 ? 49 : 0
-      )
-    );
-    const deliveryDays = Math.max(
-      1,
-      Math.min(5, Math.round(Number(match?.deliveryDays) || (idx < 2 ? 1 : idx === 2 ? 2 : 3)))
-    );
-
-    const defaultDelivery =
-      storeLabel === 'Amazon TR'
-        ? 'Prime ile Yarın'
-        : storeLabel === 'Hepsiburada'
-        ? 'HepsiJet 1-2 Gün'
-        : storeLabel === 'Trendyol'
-        ? 'Yarın Kapında'
-        : '2-3 İş Günü';
-
-    normalizedOffers.push({
-      id: `cam-off-${Date.now()}-${idx}`,
-      store: storeLabel,
-      price,
-      shippingCost,
-      deliveryDays,
-      deliveryEstimate: String(match?.deliveryEstimate || defaultDelivery),
-      inStock: match?.inStock !== false,
-      sellerName: String(match?.sellerName || `${storeLabel} Yetkili`),
-      rating: Math.min(5, Math.max(4.3, Number(match?.rating) || 4.8)),
-      reviewCount: Math.round(290 + idx * 135),
-      url: buildTRStoreUrl(storeLabel, searchQuery),
-    });
-  }
-
-  normalizedOffers.sort((a, b) => a.price + a.shippingCost - (b.price + b.shippingCost));
-  const lowestOfferPrice = normalizedOffers[0]?.price || baseEstimatedPrice;
-  const highestOfferPrice =
-    normalizedOffers[normalizedOffers.length - 1]?.price || Math.round(baseEstimatedPrice * 1.15);
-
-  const fairRangeMin = Math.max(
-    29,
-    Math.round(Number(parsed.fairRangeMin) > 20 ? Number(parsed.fairRangeMin) : lowestOfferPrice * 0.94)
-  );
-  const fairRangeMax = Math.max(
-    fairRangeMin + 30,
-    Math.round(Number(parsed.fairRangeMax) > fairRangeMin ? Number(parsed.fairRangeMax) : highestOfferPrice * 1.08)
-  );
-
-  const rawAlts = Array.isArray(parsed.alternatives) ? parsed.alternatives : [];
-  const normalizedAlts = rawAlts.slice(0, 3).map((alt: any, idx: number) => {
-    const altName = String(alt.name || 'Uygun Fiyatlı Alternatif').trim();
-    const altStore =
-      allowedStores.find((s) =>
-        String(alt.store || '').toLowerCase().includes(s.toLowerCase().split(' ')[0])
-      ) || 'Trendyol';
-    const rawAltPrice = Math.max(
-      29,
-      Math.round(Number(alt.price) || Math.round(lowestOfferPrice * 0.62))
-    );
-    const safeAltPrice =
-      rawAltPrice >= lowestOfferPrice && lowestOfferPrice > 120
-        ? Math.max(39, Math.round(lowestOfferPrice * (0.56 + idx * 0.12)))
-        : rawAltPrice;
-
-    return {
-      id: `alt-${Date.now()}-${idx}`,
-      name: altName,
-      brand: String(alt.brand || altName.split(' ')[0] || 'Alternatif'),
-      price: safeAltPrice,
-      store: altStore,
-      reason: String(alt.reason || 'Aynı kategoride daha bütçe dostu güvenilir seçenek'),
-      url: buildTRStoreUrl(altStore, altName),
-    };
-  });
-
-  normalizedAlts.sort((a: any, b: any) => a.price - b.price);
-
-  const encodedQuery = encodeURIComponent(searchQuery);
-  const safeConfidence = Math.min(99.5, Math.max(70, Number(parsed.confidence) || 93));
-
-  return {
-    id: `cam-prod-${Date.now()}`,
-    name: productName,
-    brand: productBrand,
-    variant: productVariant,
-    category: normalizeTRCategory(String(parsed.category || 'Teknoloji')),
-    description: String(
-      parsed.description ||
-        'Görüntüden analiz edilen ürünün Türkiye e-ticaret fiyat aralığı ve canlı mağaza karşılaştırması.'
-    ),
-    observedDetails,
-    confidence: safeConfidence,
-    needsVerification: safeConfidence < 88,
-    priceUpdatedAt: new Date().toISOString(),
-    offers: normalizedOffers,
-    alternatives: normalizedAlts,
-    priceAnalysis: {
-      fairRangeMin,
-      fairRangeMax,
-      verdict: String(
-        parsed.priceVerdict ||
-          `Türkiye piyasasında ortalama ₺${fairRangeMin.toLocaleString('tr-TR')} – ₺${fairRangeMax.toLocaleString('tr-TR')} bandında`
-      ),
-      buyingTip: String(
-        parsed.buyingTip ||
-          'Satın almadan önce Akakçe ve Trendyol satıcı puanını kontrol ederek en güncel kampanyayı yakalayabilirsiniz.'
-      ),
-      akakceUrl: `https://www.akakce.com/arama/?q=${encodedQuery}`,
-      cimriUrl: `https://www.cimri.com/arama?q=${encodedQuery}`,
-    },
-    sources: [],
-  };
-}
-
-const visualSearchSchema = {
-  type: Type.OBJECT,
-  properties: {
-    productFound: {
-      type: Type.BOOLEAN,
-      description: 'Fotoğrafta net bir fiziksel ürün görünüyorsa true, tamamen bulanık/boş/alakasızsa false',
-    },
-    observedDetails: {
-      type: Type.STRING,
-      description: 'Fotoğrafta gerçekten okunan yazılar, logo, renk, materyal ve fiziksel form (1 kısa cümle Türkçe)',
-    },
-    name: {
-      type: Type.STRING,
-      description: 'Tam ve doğru ürün adı (marka + model; markasızsa dürüstçe tam ürün tanımı)',
-    },
-    searchQuery: {
-      type: Type.STRING,
-      description: 'Trendyol, Hepsiburada ve Akakçe aramalarında tam eşleşme verecek en net 3-6 kelimelik arama sorgusu',
-    },
-    brand: { type: Type.STRING, description: 'Görünen gerçek marka adı (yoksa "Markasız / Genel")' },
-    variant: { type: Type.STRING, description: 'Renk, boyut, hacim veya model detayı' },
-    category: {
-      type: Type.STRING,
-      description: 'Sadece: Kozmetik, Teknoloji, Moda, Ev & Yaşam',
-    },
-    description: {
-      type: Type.STRING,
-      description: 'Ürünün belirgin özelliklerini özetleyen tek cümlelik Türkçe açıklama',
-    },
-    confidence: {
-      type: Type.NUMBER,
-      description: 'Gerçekçi eşleşme güven skoru (70-99)',
-    },
-    fairRangeMin: {
-      type: Type.NUMBER,
-      description: 'Bu ürünün Türkiye piyasasındaki gerçekçi en düşük normal satış fiyatı (TRY)',
-    },
-    fairRangeMax: {
-      type: Type.NUMBER,
-      description: 'Bu ürünün Türkiye piyasasındaki gerçekçi üst satış fiyatı (TRY)',
-    },
-    priceVerdict: {
-      type: Type.STRING,
-      description: 'Kısa fiyat analizi özeti (örn. "₺1.100 altı çok iyi fırsat, normal bant ₺1.150–₺1.350")',
-    },
-    buyingTip: {
-      type: Type.STRING,
-      description: 'Alıcı için kısa ve faydalı satın alma tavsiyesi (orijinallik, satıcı veya kampanya ipucu)',
-    },
-    offers: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          store: { type: Type.STRING, description: 'Trendyol, Hepsiburada, Amazon TR veya N11' },
-          price: { type: Type.NUMBER, description: 'Gerçekçi Türkiye perakende fiyatı (TRY)' },
-          shippingCost: { type: Type.NUMBER, description: 'Kargo ücreti TRY (ücretsiz için 0)' },
-          deliveryDays: { type: Type.INTEGER, description: 'Tahmini teslimat günü (1-5)' },
-          deliveryEstimate: { type: Type.STRING, description: 'Örn: Yarın Kapında, Prime ile Yarın' },
-          inStock: { type: Type.BOOLEAN },
-          sellerName: { type: Type.STRING },
-          rating: { type: Type.NUMBER },
-        },
-        required: ['store', 'price', 'shippingCost', 'deliveryDays', 'deliveryEstimate'],
-      },
-    },
-    alternatives: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          name: { type: Type.STRING, description: 'Aynı türde daha ucuz gerçek alternatif ürün adı' },
-          brand: { type: Type.STRING },
-          price: { type: Type.NUMBER, description: 'Daha düşük TRY fiyatı' },
-          store: { type: Type.STRING, description: 'Trendyol, Hepsiburada, Amazon TR veya N11' },
-          reason: { type: Type.STRING, description: 'Neden iyi bir uygun fiyatlı alternatif olduğunu anlatan kısa cümle' },
-        },
-        required: ['name', 'brand', 'price', 'store', 'reason'],
-      },
-    },
-  },
-  required: [
-    'productFound',
-    'observedDetails',
-    'name',
-    'searchQuery',
-    'brand',
-    'variant',
-    'category',
-    'description',
-    'confidence',
-    'fairRangeMin',
-    'fairRangeMax',
-    'priceVerdict',
-    'buyingTip',
-    'offers',
-    'alternatives',
-  ],
-};
-
 // POST /api/visual-search - High-Accuracy Forensic Visual Product Recognition + Real TR Price Analysis
 app.post('/api/visual-search', async (req, res) => {
   try {
@@ -1199,143 +887,21 @@ app.post('/api/visual-search', async (req, res) => {
       focusY,
     } = req.body || {};
 
-    if (!imageBase64 || typeof imageBase64 !== 'string') {
-      return res.status(400).json({
-        success: false,
-        error: 'Ürün analizi için görüntü verisi gereklidir.',
-      });
-    }
-
-    const ai = getGenAI();
-    if (!ai) {
-      return res.status(503).json({
-        success: false,
-        error: 'Görsel analiz servisi şu an aktif değil.',
-      });
-    }
-
-    const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
-
-    const hasFocus =
-      typeof focusX === 'number' &&
-      typeof focusY === 'number' &&
-      Number.isFinite(focusX) &&
-      Number.isFinite(focusY);
-
-    const focusInstruction = hasFocus
-      ? `Kullanıcı özellikle kadrajda soldan %${Math.round(focusX)}, üstten %${Math.round(focusY)} konumundaki nesneye odaklandı. Sadece bu odak noktasındaki ürünü incele.`
-      : 'Görüntünün merkezindeki ana fiziksel ürüne odaklan.';
-
-    const promptText = `Sen dünyanın en isabetli görsel ürün tanıma ve Türkiye e-ticaret fiyat analizi uzmanısın.
-Görevin: Fotoğraftaki ürünü HİÇ UYDURMADAN, sadece gerçekten gördüğün kanıtlara dayanarak %100 doğru tespit etmek ve Türkiye piyasasına uygun gerçekçi fiyat analizi sunmak.
-
-${focusInstruction}
-${barcode ? `Fotoğraftan okunan barkod numarası: ${barcode}` : ''}
-${hint ? `Ek bağlam: ${hint}` : ''}
-
-KRİTİK DOĞRULUK KURALLARI:
-1. Önce fotoğrafta gördüğün tüm metinleri, logoları, ambalaj etiketlerini, şekli, malzemeyi ve rengi dikkatlice oku ve "observedDetails" alanına yaz.
-2. ASLA alakasız bir marka veya ürün uydurma! Eğer ürün üzerinde belirgin bir marka/model varsa (ör. Nike, Apple, Samsung, Logitech, Dyson, La Roche-Posay, Stanley, Adidas, Zara, JBL vb.) tam marka ve modelini yaz.
-3. Eğer ürün markasız veya logosu görünmeyen genel bir eşyaysa (ör. düz siyah seramik kupa, beyaz pamuk tişört, ahşap telefon standı), uydurma marka yazmak yerine dürüstçe tam ürün tanımını yaz ve brand alanına "Genel / Markasız" yaz.
-4. Fotoğraf tamamen boş, karanlık, yüz/insan veya tanımsız bulanık bir yüzeyse "productFound": false döndür.
-5. "searchQuery" alanına Trendyol, Hepsiburada, Amazon TR ve Akakçe'de tam olarak bu ürünü bulacak en temiz 3-6 kelimelik arama terimini yaz.
-6. Türkiye'deki güncel piyasa gerçeklerine uygun (ne aşırı düşük ne abartılı) TL fiyatları, mantıklı bir "fairRangeMin" - "fairRangeMax" aralığı, kısa ve net bir "priceVerdict" ve aynı kategoriden gerçekten daha ucuz 2-3 mantıklı alternatif ("alternatives") üret.
-7. Hiçbir alanda Google, Google Lens, Gemini veya yapay zeka adı geçirme.`;
-
-    const imagePart = {
-      inlineData: {
-        mimeType,
-        data: cleanBase64,
-      },
-    };
-
-    const runVisionModel = async (
-      model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'
-    ) => {
-      return ai.models.generateContent({
-        model,
-        contents: {
-          parts: [imagePart, { text: promptText }],
-        },
-        config: {
-          ...(model === 'gemini-4-hydrogen'
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }
-            : {}),
-          responseMimeType: 'application/json',
-          responseSchema: visualSearchSchema,
-        },
-      });
-    };
-
-    let response;
-    const visionAttempts: Array<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'> = [
-      'gemini-4-hydrogen',
-      'gemini-3.5-flash-lite',
-      'gemini-3.5-flash-lite',
-    ];
-    let lastVisionErr: any = null;
-    for (let i = 0; i < visionAttempts.length; i++) {
-      try {
-        if (i === 2) {
-          await new Promise((r) => setTimeout(r, 700));
-        }
-        response = await runVisionModel(visionAttempts[i]);
-        break;
-      } catch (err: any) {
-        lastVisionErr = err;
-        const msg = String(err?.message || '');
-        if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
-          throw err;
-        }
-        console.warn(`Vision attempt ${i + 1} (${visionAttempts[i]}) failed:`, msg.slice(0, 140));
-      }
-    }
-    if (!response) {
-      throw lastVisionErr || new Error('Görsel analiz yanıtı alınamadı.');
-    }
-
-    const rawText = (response.text || '').trim();
-    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      return res.status(502).json({
-        success: false,
-        error: 'Ürün net okunamadı. Ürünü daha aydınlık bir açıda kadraja alıp tekrar deneyin.',
-      });
-    }
-
-    const parsed = JSON.parse(jsonMatch[0]);
-
-    if (parsed.productFound === false) {
-      return res.status(422).json({
-        success: false,
-        error:
-          parsed.observedDetails ||
-          'Karede net bir ürün seçilemedi. Ürünün marka veya şekli net görünecek şekilde biraz daha yakından çekin.',
-      });
-    }
-
-    return res.json({
-      success: true,
-      result: normalizeVisualSearchPayload(parsed),
+    const outcome = await runVisualProductSearch({
+      imageBase64,
+      mimeType,
+      hint,
+      barcode,
+      focusX,
+      focusY,
     });
+
+    return res.status(outcome.status).json(outcome.body);
   } catch (error: any) {
-    const rawMsg = String(error?.message || 'Görsel tarama başarısız.');
-    console.error('Visual search error:', rawMsg);
-
-    let friendlyError = 'Ürün şu an analiz edilemedi. Lütfen tekrar deneyin.';
-    let httpStatus = 500;
-
-    if (rawMsg.includes('API_KEY_INVALID') || rawMsg.includes('PERMISSION_DENIED') || rawMsg.includes('403')) {
-      httpStatus = 403;
-      friendlyError = 'Analiz servisi yapılandırması doğrulanamadı.';
-    } else if (rawMsg.includes('RESOURCE_EXHAUSTED') || rawMsg.includes('429') || rawMsg.includes('503') || rawMsg.includes('UNAVAILABLE')) {
-      httpStatus = 503;
-      friendlyError = 'Servis kısa süreli yoğun. Birkaç saniye bekleyip tekrar tarayın.';
-    }
-
-    return res.status(httpStatus).json({
+    console.error('Visual search route error:', error?.message || error);
+    return res.status(500).json({
       success: false,
-      error: friendlyError,
+      error: 'Ürün şu an analiz edilemedi. Lütfen tekrar deneyin.',
     });
   }
 });
@@ -1344,91 +910,10 @@ KRİTİK DOĞRULUK KURALLARI:
 app.post('/api/price-analyze', async (req, res) => {
   try {
     const { query = '' } = req.body || {};
-    const cleaned = String(query).trim();
-    if (!cleaned || cleaned.length < 2) {
-      return res.status(400).json({
-        success: false,
-        error: 'Lütfen geçerli bir ürün adı, model veya barkod girin.',
-      });
-    }
-
-    const ai = getGenAI();
-    if (!ai) {
-      return res.status(503).json({
-        success: false,
-        error: 'Fiyat analizi servisi şu an aktif değil.',
-      });
-    }
-
-    const promptText = `Sen Türkiye e-ticaret fiyat analizi uzmanısın.
-Kullanıcının aradığı ürün: "${cleaned}"
-
-Görev:
-- Bu ürünün tam marka, model ve varyant bilgisini netleştir.
-- Türkiye'deki 4 büyük pazaryeri (Trendyol, Hepsiburada, Amazon TR, N11) için 2026 Türkiye piyasasına uygun gerçekçi TL fiyat aralığı ve fiyat karşılaştırması üret.
-- "fairRangeMin" ve "fairRangeMax" için gerçekçi alt/üst TL bantları, kısa "priceVerdict", faydalı "buyingTip" ve aynı kategoriden daha ucuz 2-3 gerçek alternatif ("alternatives") ekle.
-- "productFound": true ve "observedDetails": "Kullanıcı araması üzerinden tam ürün eşleşmesi" olarak ayarla.
-- Hiçbir alanda Google, Gemini veya yapay zeka adı geçirme.`;
-
-    const runPriceModel = async (
-      model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'
-    ) => {
-      return ai.models.generateContent({
-        model,
-        contents: promptText,
-        config: {
-          ...(model === 'gemini-4-hydrogen'
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-          responseMimeType: 'application/json',
-          responseSchema: visualSearchSchema,
-        },
-      });
-    };
-
-    let response;
-    const priceAttempts: Array<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'> = [
-      'gemini-4-hydrogen',
-      'gemini-3.5-flash-lite',
-      'gemini-3.5-flash-lite',
-    ];
-    let lastPriceErr: any = null;
-    for (let i = 0; i < priceAttempts.length; i++) {
-      try {
-        if (i === 2) {
-          await new Promise((r) => setTimeout(r, 700));
-        }
-        response = await runPriceModel(priceAttempts[i]);
-        break;
-      } catch (err: any) {
-        lastPriceErr = err;
-        const msg = String(err?.message || '');
-        if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
-          throw err;
-        }
-        console.warn(`Price attempt ${i + 1} (${priceAttempts[i]}) failed:`, msg.slice(0, 140));
-      }
-    }
-    if (!response) {
-      throw lastPriceErr || new Error('Fiyat analizi yanıtı alınamadı.');
-    }
-
-    const rawText = (response.text || '').trim();
-    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      return res.status(502).json({
-        success: false,
-        error: 'Fiyat analizi oluşturulamadı. Lütfen tekrar deneyin.',
-      });
-    }
-
-    const parsed = JSON.parse(jsonMatch[0]);
-    return res.json({
-      success: true,
-      result: normalizeVisualSearchPayload(parsed),
-    });
+    const outcome = await runPriceQueryAnalysis(query);
+    return res.status(outcome.status).json(outcome.body);
   } catch (error: any) {
-    console.error('Price analyze error:', error?.message || error);
+    console.error('Price analyze route error:', error?.message || error);
     return res.status(500).json({
       success: false,
       error: 'Fiyat analizi şu an tamamlanamadı.',
@@ -1708,8 +1193,9 @@ function generateFallbackProductAnalysis(context: string): any {
 }
 
 async function startServer() {
-  // Vite middleware for development
+  // Vite middleware for development only (dynamic import so production builds never require vite)
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

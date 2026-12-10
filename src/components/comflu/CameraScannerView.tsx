@@ -168,11 +168,29 @@ export const CameraScannerView: React.FC = () => {
         }
 
         if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          const p = videoRef.current.play();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
+          const vid = videoRef.current;
+          vid.srcObject = stream;
+          const markReady = () => {
+            if (active && vid.videoWidth > 0 && vid.videoHeight > 0) {
+              setCameraReady(true);
+            }
+          };
+          vid.onloadedmetadata = markReady;
+          vid.onloadeddata = markReady;
+          vid.onplaying = markReady;
+          const p = vid.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              if (active) setCameraReady(true);
+            }).catch(() => {
+              if (active) setCameraReady(true);
+            });
+          } else {
+            setCameraReady(true);
+          }
+        } else {
+          setCameraReady(true);
         }
-        setCameraReady(true);
       } catch {
         if (!active) return;
         setCameraError('Kamera izni kapalı. Galeriden fotoğraf seçebilir veya ürün adını aratabilirsiniz.');
@@ -312,19 +330,13 @@ export const CameraScannerView: React.FC = () => {
     }
   };
 
-  const handleCaptureFrame = () => {
-    const videoEl = videoRef.current;
-    if (!videoEl || !cameraReady || isAnalyzing) return;
-
-    const vw = videoEl.videoWidth || 720;
-    const vh = videoEl.videoHeight || 1280;
-    if (vw === 0 || vh === 0) return;
-
-    setShutterFlash(true);
-    window.setTimeout(() => setShutterFlash(false), 160);
+  const grabCanvasFromVideo = (videoEl: HTMLVideoElement): { dataUrl: string; avgLuma: number } | null => {
+    const vw = videoEl.videoWidth || 0;
+    const vh = videoEl.videoHeight || 0;
+    if (vw === 0 || vh === 0) return null;
 
     const canvas = document.createElement('canvas');
-    const maxW = 1024;
+    const maxDim = 896;
 
     const useDigitalCrop = zoomLevel === 2 && !hardwareZoomSupported;
     const cropFactor = useDigitalCrop ? 0.62 : 1;
@@ -333,21 +345,75 @@ export const CameraScannerView: React.FC = () => {
     const srcX = (vw - srcW) / 2;
     const srcY = (vh - srcH) / 2;
 
-    const scale = srcW > maxW ? maxW / srcW : 1;
-    canvas.width = Math.round(srcW * scale);
-    canvas.height = Math.round(srcH * scale);
+    const longest = Math.max(srcW, srcH);
+    const scale = longest > maxDim ? maxDim / longest : 1;
+    canvas.width = Math.max(1, Math.round(srcW * scale));
+    canvas.height = Math.max(1, Math.round(srcH * scale));
 
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) return null;
 
+    ctx.save();
     if (facingMode === 'user') {
       ctx.translate(canvas.width, 0);
       ctx.scale(-1, 1);
     }
-
     ctx.drawImage(videoEl, srcX, srcY, srcW, srcH, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-    identifyImageBase64(dataUrl, { x: focusPoint.x, y: focusPoint.y });
+    ctx.restore();
+
+    // Sample center pixels to detect uninitialized black camera frames on mobile browsers
+    let avgLuma = 128;
+    try {
+      const sampleW = Math.min(64, canvas.width);
+      const sampleH = Math.min(64, canvas.height);
+      const sx = Math.floor((canvas.width - sampleW) / 2);
+      const sy = Math.floor((canvas.height - sampleH) / 2);
+      const pixels = ctx.getImageData(sx, sy, sampleW, sampleH).data;
+      let sum = 0;
+      const count = pixels.length / 4;
+      for (let i = 0; i < pixels.length; i += 4) {
+        sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+      }
+      avgLuma = count > 0 ? sum / count : 128;
+    } catch {
+      avgLuma = 128;
+    }
+
+    return {
+      dataUrl: canvas.toDataURL('image/jpeg', 0.82),
+      avgLuma,
+    };
+  };
+
+  const handleCaptureFrame = async () => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !cameraReady || isAnalyzing) return;
+
+    if (videoEl.readyState < 2 || videoEl.videoWidth === 0) {
+      try {
+        await videoEl.play();
+      } catch {
+        // continue
+      }
+      await new Promise((r) => window.setTimeout(r, 200));
+    }
+
+    setShutterFlash(true);
+    window.setTimeout(() => setShutterFlash(false), 160);
+
+    let capture = grabCanvasFromVideo(videoEl);
+    // If mobile camera returned an uninitialized black frame, wait 240ms and grab again automatically
+    if (!capture || capture.avgLuma < 4) {
+      await new Promise((r) => window.setTimeout(r, 240));
+      capture = grabCanvasFromVideo(videoEl);
+    }
+
+    if (!capture) {
+      setScanError('Kamera görüntüsü henüz hazır değil. Bir saniye bekleyip tekrar çekin veya Galeriden seçin.');
+      return;
+    }
+
+    identifyImageBase64(capture.dataUrl, { x: focusPoint.x, y: focusPoint.y });
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -355,19 +421,30 @@ export const CameraScannerView: React.FC = () => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      const rawDataUrl = String(reader.result || '');
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const maxW = 1024;
-        const scale = img.width > maxW ? maxW / img.width : 1;
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
+        const maxDim = 896;
+        const longest = Math.max(img.width, img.height);
+        const scale = longest > maxDim ? maxDim / longest : 1;
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        identifyImageBase64(canvas.toDataURL('image/jpeg', 0.88));
+        identifyImageBase64(canvas.toDataURL('image/jpeg', 0.82));
       };
-      img.src = String(reader.result || '');
+      img.onerror = () => {
+        if (rawDataUrl.startsWith('data:image/')) {
+          identifyImageBase64(rawDataUrl);
+        } else {
+          setScanError('Seçilen fotoğraf formatı okunamadı. JPG veya PNG fotoğraf deneyin.');
+        }
+      };
+      img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -627,14 +704,31 @@ export const CameraScannerView: React.FC = () => {
                         {isRefining ? '...' : 'Bul'}
                       </button>
                     </form>
-                    <button
-                      type="button"
-                      onClick={handleResetScan}
-                      className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Kamerayı Yenile ve Tekrar Tara</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {previewSnapshot && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            identifyImageBase64(previewSnapshot, {
+                              x: focusPoint.x,
+                              y: focusPoint.y,
+                            })
+                          }
+                          className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white transition-all hover:bg-blue-700 active:scale-95"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>Tekrar Dene</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleResetScan}
+                        className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Yeni Çekim</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
