@@ -11,17 +11,19 @@ import {
   BagItem,
   BottomTab,
   CameraScanResult,
+  CategoryFilter,
   SortOption,
   StoreOffer,
   TaggedProduct,
   ToastMessage,
+  VideoComment,
   VideoPost,
 } from '../types/commerce';
 import { INITIAL_VIDEOS } from '../data/catalog';
 import { getBestOffer } from '../utils/pricing';
 import { matchProductAtPoint, matchProductAtTimestamp } from '../utils/visualMatcher';
 
-const STORAGE_KEY = 'comflu_en_reels_v4';
+const STORAGE_KEY = 'comflu_tr_light_v6';
 
 export interface ActiveScanLock {
   videoId: string;
@@ -38,10 +40,14 @@ interface PersistedSlice {
   userVideos: VideoPost[];
   bag: BagItem[];
   likedVideoIds: string[];
+  followedCreators: string[];
+  customCommentsByVideoId: Record<string, VideoComment[]>;
+  seenIntro: boolean;
 }
 
 interface ComfluState {
   videos: VideoPost[];
+  activeCategory: CategoryFilter;
   activeVideoId: string;
   currentTime: number;
   selectedProductId: string | null;
@@ -50,6 +56,11 @@ interface ComfluState {
   inStockOnly: boolean;
   bag: BagItem[];
   likedVideoIds: string[];
+  followedCreators: string[];
+  customCommentsByVideoId: Record<string, VideoComment[]>;
+  seenIntro: boolean;
+  introModalOpen: boolean;
+  activeCreatorHandle: string | null;
   activeTab: BottomTab;
   detailsSheetOpen: boolean;
   commentsVideoId: string | null;
@@ -58,6 +69,7 @@ interface ComfluState {
 }
 
 type Action =
+  | { type: 'SET_CATEGORY'; category: CategoryFilter }
   | { type: 'SET_ACTIVE_VIDEO'; videoId: string }
   | { type: 'SET_CURRENT_TIME'; time: number }
   | { type: 'SELECT_PRODUCT'; productId: string; lock?: ActiveScanLock | null }
@@ -67,6 +79,9 @@ type Action =
   | { type: 'SET_TAB'; tab: BottomTab }
   | { type: 'SET_DETAILS_SHEET_OPEN'; open: boolean }
   | { type: 'SET_COMMENTS_VIDEO'; videoId: string | null }
+  | { type: 'SET_ACTIVE_CREATOR'; handle: string | null }
+  | { type: 'TOGGLE_FOLLOW_CREATOR'; handle: string }
+  | { type: 'SET_INTRO_MODAL_OPEN'; open: boolean; markSeen?: boolean }
   | { type: 'SET_CAMERA_RESULT'; result: CameraScanResult | null }
   | { type: 'ADD_TO_BAG'; item: BagItem }
   | { type: 'REMOVE_FROM_BAG'; id: string }
@@ -78,29 +93,55 @@ type Action =
   | { type: 'DISMISS_TOAST'; id: string };
 
 function loadPersistedState(): PersistedSlice {
+  const empty: PersistedSlice = {
+    userVideos: [],
+    bag: [],
+    likedVideoIds: [],
+    followedCreators: [],
+    customCommentsByVideoId: {},
+    seenIntro: false,
+  };
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return { userVideos: [], bag: [], likedVideoIds: [] };
-    }
+    // Gracefully migrate bag & likes from v5 if v6 does not exist yet
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('comflu_tr_light_v5');
+    if (!raw) return empty;
     const parsed = JSON.parse(raw);
     return {
       userVideos: Array.isArray(parsed.userVideos) ? parsed.userVideos : [],
       bag: Array.isArray(parsed.bag) ? parsed.bag : [],
       likedVideoIds: Array.isArray(parsed.likedVideoIds) ? parsed.likedVideoIds : [],
+      followedCreators: Array.isArray(parsed.followedCreators) ? parsed.followedCreators : [],
+      customCommentsByVideoId:
+        parsed.customCommentsByVideoId && typeof parsed.customCommentsByVideoId === 'object'
+          ? parsed.customCommentsByVideoId
+          : {},
+      seenIntro: Boolean(parsed.seenIntro),
     };
   } catch {
-    return { userVideos: [], bag: [], likedVideoIds: [] };
+    return empty;
   }
 }
 
 function getInitialState(): ComfluState {
   const persisted = loadPersistedState();
-  const mergedVideos = [...persisted.userVideos, ...INITIAL_VIDEOS];
+  const mergedVideos = [...persisted.userVideos, ...INITIAL_VIDEOS].map((video) => {
+    const savedComments = persisted.customCommentsByVideoId[video.id] || [];
+    const existingIds = new Set(video.comments.map((c) => c.id));
+    const uniqueSaved = savedComments.filter((c) => !existingIds.has(c.id));
+    const isLiked = persisted.likedVideoIds.includes(video.id);
+
+    return {
+      ...video,
+      likesCount: isLiked ? video.likesCount + 1 : video.likesCount,
+      comments: [...uniqueSaved, ...video.comments],
+    };
+  });
+
   const firstVideo = mergedVideos[0];
 
   return {
     videos: mergedVideos,
+    activeCategory: 'Tümü',
     activeVideoId: firstVideo?.id ?? '',
     currentTime: 0,
     selectedProductId: firstVideo?.taggedProducts[0]?.id ?? null,
@@ -109,6 +150,11 @@ function getInitialState(): ComfluState {
     inStockOnly: false,
     bag: persisted.bag,
     likedVideoIds: persisted.likedVideoIds,
+    followedCreators: persisted.followedCreators,
+    customCommentsByVideoId: persisted.customCommentsByVideoId,
+    seenIntro: persisted.seenIntro,
+    introModalOpen: !persisted.seenIntro,
+    activeCreatorHandle: null,
     activeTab: 'reels',
     detailsSheetOpen: false,
     commentsVideoId: null,
@@ -117,8 +163,30 @@ function getInitialState(): ComfluState {
   };
 }
 
+function filterVideosByCategory(videos: VideoPost[], category: CategoryFilter): VideoPost[] {
+  if (category === 'Tümü') return videos;
+  return videos.filter(
+    (v) =>
+      v.category === category ||
+      v.taggedProducts.some((p) => p.category === category)
+  );
+}
+
 function reducer(state: ComfluState, action: Action): ComfluState {
   switch (action.type) {
+    case 'SET_CATEGORY': {
+      const nextList = filterVideosByCategory(state.videos, action.category);
+      const firstMatch = nextList[0] ?? state.videos[0];
+      return {
+        ...state,
+        activeCategory: action.category,
+        activeVideoId: firstMatch?.id ?? '',
+        currentTime: 0,
+        selectedProductId: firstMatch?.taggedProducts[0]?.id ?? null,
+        scanLock: null,
+        detailsSheetOpen: false,
+      };
+    }
     case 'SET_ACTIVE_VIDEO': {
       if (action.videoId === state.activeVideoId) return state;
       const target = state.videos.find((v) => v.id === action.videoId);
@@ -149,11 +217,29 @@ function reducer(state: ComfluState, action: Action): ComfluState {
         ...state,
         activeTab: action.tab,
         detailsSheetOpen: action.tab !== 'reels' ? false : state.detailsSheetOpen,
+        activeCreatorHandle: action.tab !== 'reels' ? null : state.activeCreatorHandle,
       };
     case 'SET_DETAILS_SHEET_OPEN':
       return { ...state, detailsSheetOpen: action.open };
     case 'SET_COMMENTS_VIDEO':
       return { ...state, commentsVideoId: action.videoId };
+    case 'SET_ACTIVE_CREATOR':
+      return { ...state, activeCreatorHandle: action.handle };
+    case 'TOGGLE_FOLLOW_CREATOR': {
+      const exists = state.followedCreators.includes(action.handle);
+      return {
+        ...state,
+        followedCreators: exists
+          ? state.followedCreators.filter((h) => h !== action.handle)
+          : [...state.followedCreators, action.handle],
+      };
+    }
+    case 'SET_INTRO_MODAL_OPEN':
+      return {
+        ...state,
+        introModalOpen: action.open,
+        seenIntro: action.markSeen ? true : state.seenIntro,
+      };
     case 'SET_CAMERA_RESULT':
       return { ...state, cameraResult: action.result };
     case 'ADD_TO_BAG': {
@@ -179,28 +265,29 @@ function reducer(state: ComfluState, action: Action): ComfluState {
         ),
       };
     }
-    case 'ADD_COMMENT':
+    case 'ADD_COMMENT': {
+      const newComment: VideoComment = {
+        id: `cmt-${Date.now()}`,
+        author: action.author,
+        handle: `@${action.author.toLowerCase().replace(/[^a-z0-9]/g, '') || 'misafir'}`,
+        text: action.text,
+        createdAt: 'Şimdi',
+        likes: 0,
+      };
+      const prevSaved = state.customCommentsByVideoId[action.videoId] || [];
       return {
         ...state,
+        customCommentsByVideoId: {
+          ...state.customCommentsByVideoId,
+          [action.videoId]: [newComment, ...prevSaved],
+        },
         videos: state.videos.map((v) =>
           v.id === action.videoId
-            ? {
-                ...v,
-                comments: [
-                  {
-                    id: `cmt-${Date.now()}`,
-                    author: action.author,
-                    handle: `@${action.author.toLowerCase().replace(/[^a-z0-9]/g, '') || 'user'}`,
-                    text: action.text,
-                    createdAt: 'Just now',
-                    likes: 0,
-                  },
-                  ...v.comments,
-                ],
-              }
+            ? { ...v, comments: [newComment, ...v.comments] }
             : v
         ),
       };
+    }
     case 'TOGGLE_LIKE_COMMENT':
       return {
         ...state,
@@ -226,6 +313,7 @@ function reducer(state: ComfluState, action: Action): ComfluState {
       return {
         ...state,
         videos: [action.video, ...state.videos],
+        activeCategory: 'Tümü',
         activeVideoId: action.video.id,
         currentTime: 0,
         selectedProductId: firstProd?.id ?? null,
@@ -256,23 +344,32 @@ function reducer(state: ComfluState, action: Action): ComfluState {
 
 interface ComfluContextValue {
   state: ComfluState;
+  filteredVideos: VideoPost[];
   activeVideo: VideoPost | null;
   selectedProduct: TaggedProduct | null;
   bagCount: number;
+  setActiveCategory: (category: CategoryFilter) => void;
   setActiveVideo: (videoId: string) => void;
   setCurrentTime: (time: number) => void;
   selectProduct: (productId: string) => void;
   scanAtPoint: (videoId: string, tapX: number, tapY: number, openSheet?: boolean) => void;
-  scanActiveItem: (videoId: string, openSheet?: boolean) => void;
+  scanActiveItem: (videoId: string, liveTime?: number, openSheet?: boolean) => void;
   clearScanLock: () => void;
   setSortBy: (sortBy: SortOption) => void;
   toggleInStockOnly: () => void;
   setActiveTab: (tab: BottomTab) => void;
   setDetailsSheetOpen: (open: boolean) => void;
   setCommentsVideoId: (videoId: string | null) => void;
+  setActiveCreatorHandle: (handle: string | null) => void;
+  toggleFollowCreator: (handle: string, creatorName?: string) => void;
+  isFollowingCreator: (handle: string) => boolean;
+  setIntroModalOpen: (open: boolean, markSeen?: boolean) => void;
   setCameraResult: (result: CameraScanResult | null) => void;
   addProductToBag: (
-    product: Pick<TaggedProduct, 'id' | 'name' | 'brand' | 'imageUrl' | 'focalPoint' | 'offers'>,
+    product: Pick<
+      TaggedProduct,
+      'id' | 'name' | 'brand' | 'variant' | 'imageUrl' | 'focalPoint' | 'offers' | 'priceUpdatedAt'
+    >,
     offer?: StoreOffer,
     videoId?: string
   ) => void;
@@ -305,12 +402,22 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         userVideos,
         bag: state.bag,
         likedVideoIds: state.likedVideoIds,
+        followedCreators: state.followedCreators,
+        customCommentsByVideoId: state.customCommentsByVideoId,
+        seenIntro: state.seenIntro,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(slice));
     } catch {
       // Ignore storage quota issues
     }
-  }, [state.videos, state.bag, state.likedVideoIds]);
+  }, [
+    state.videos,
+    state.bag,
+    state.likedVideoIds,
+    state.followedCreators,
+    state.customCommentsByVideoId,
+    state.seenIntro,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -333,9 +440,19 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     dispatch({ type: 'DISMISS_TOAST', id });
   }, []);
 
+  const filteredVideos = useMemo(
+    () => filterVideosByCategory(state.videos, state.activeCategory),
+    [state.videos, state.activeCategory]
+  );
+
   const activeVideo = useMemo(() => {
-    return state.videos.find((v) => v.id === state.activeVideoId) ?? state.videos[0] ?? null;
-  }, [state.videos, state.activeVideoId]);
+    return (
+      filteredVideos.find((v) => v.id === state.activeVideoId) ??
+      filteredVideos[0] ??
+      state.videos[0] ??
+      null
+    );
+  }, [filteredVideos, state.videos, state.activeVideoId]);
 
   const selectedProduct = useMemo(() => {
     if (!activeVideo) return null;
@@ -359,6 +476,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ) => {
       if (scanTimerRef.current) window.clearTimeout(scanTimerRef.current);
 
+      dispatch({ type: 'SET_ACTIVE_VIDEO', videoId });
       dispatch({
         type: 'SET_SCAN_LOCK',
         lock: {
@@ -395,11 +513,11 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         const best = getBestOffer(product.offers);
         pushToast(
-          `Matched · ${product.brand}`,
-          best ? `${product.name} · Best on ${best.store}` : product.name,
-          'cyan'
+          `Eşleşti · ${product.brand}`,
+          best ? `${product.name} · En ucuz ${best.store}` : product.name,
+          'emerald'
         );
-      }, 620);
+      }, 420);
     },
     [pushToast]
   );
@@ -425,14 +543,15 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const scanActiveItem = useCallback(
-    (videoId: string, openSheet = true) => {
+    (videoId: string, liveTime?: number, openSheet = true) => {
       const targetVideo = state.videos.find((v) => v.id === videoId);
       if (!targetVideo) return;
+      const timeToUse = typeof liveTime === 'number' ? liveTime : state.currentTime;
       const currentlyLockedId =
         state.scanLock?.videoId === videoId && state.scanLock.phase === 'locked'
           ? state.scanLock.productId
           : null;
-      const match = matchProductAtTimestamp(targetVideo, state.currentTime, currentlyLockedId);
+      const match = matchProductAtTimestamp(targetVideo, timeToUse, currentlyLockedId);
       if (!match) return;
       runVisualLock(
         videoId,
@@ -475,9 +594,30 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [activeVideo, state.scanLock]
   );
 
+  const toggleFollowCreator = useCallback(
+    (handle: string, creatorName?: string) => {
+      const alreadyFollowing = state.followedCreators.includes(handle);
+      dispatch({ type: 'TOGGLE_FOLLOW_CREATOR', handle });
+      pushToast(
+        alreadyFollowing ? 'Takipten Çıkıldı' : 'Takip Edildi',
+        creatorName ? `${creatorName} (${handle})` : handle,
+        alreadyFollowing ? 'default' : 'brand'
+      );
+    },
+    [state.followedCreators, pushToast]
+  );
+
+  const isFollowingCreator = useCallback(
+    (handle: string) => state.followedCreators.includes(handle),
+    [state.followedCreators]
+  );
+
   const addProductToBag = useCallback(
     (
-      product: Pick<TaggedProduct, 'id' | 'name' | 'brand' | 'imageUrl' | 'focalPoint' | 'offers'>,
+      product: Pick<
+        TaggedProduct,
+        'id' | 'name' | 'brand' | 'variant' | 'imageUrl' | 'focalPoint' | 'offers' | 'priceUpdatedAt'
+      >,
       offer?: StoreOffer,
       videoId?: string
     ) => {
@@ -490,6 +630,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         videoId,
         productName: product.name,
         brand: product.brand,
+        variant: product.variant,
         imageUrl: product.imageUrl,
         focalPoint: product.focalPoint,
         store: chosenOffer.store,
@@ -497,11 +638,12 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         shippingCost: chosenOffer.shippingCost,
         deliveryEstimate: chosenOffer.deliveryEstimate,
         url: chosenOffer.url,
-        addedAt: 'Saved now',
+        addedAt: new Date().toISOString(),
+        priceUpdatedAt: product.priceUpdatedAt || new Date().toISOString(),
       };
 
       dispatch({ type: 'ADD_TO_BAG', item: bagItem });
-      pushToast('Added to Bag', `${product.name} · ${chosenOffer.store}`, 'cyan');
+      pushToast('Sepete Kaydedildi', `${product.name} · ${chosenOffer.store}`, 'brand');
     },
     [pushToast]
   );
@@ -511,10 +653,11 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const bagItem: BagItem = {
         ...item,
         id: `${item.productId}-${item.store}`,
-        addedAt: 'Saved now',
+        addedAt: new Date().toISOString(),
+        priceUpdatedAt: item.priceUpdatedAt || new Date().toISOString(),
       };
       dispatch({ type: 'ADD_TO_BAG', item: bagItem });
-      pushToast('Added to Bag', `${item.productName} · ${item.store}`, 'cyan');
+      pushToast('Sepete Kaydedildi', `${item.productName} · ${item.store}`, 'brand');
     },
     [pushToast]
   );
@@ -527,16 +670,18 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const publishVideoPost = useCallback(
     (video: VideoPost) => {
       dispatch({ type: 'ADD_VIDEO_POST', video });
-      pushToast('Posted to Reels', `${video.title} is now live.`, 'cyan');
+      pushToast('Reel Yayınlandı', `${video.title} akışta yayında.`, 'emerald');
     },
     [pushToast]
   );
 
   const value: ComfluContextValue = {
     state,
+    filteredVideos,
     activeVideo,
     selectedProduct,
     bagCount: state.bag.length,
+    setActiveCategory: (category) => dispatch({ type: 'SET_CATEGORY', category }),
     setActiveVideo: (videoId) => dispatch({ type: 'SET_ACTIVE_VIDEO', videoId }),
     setCurrentTime: (time) => dispatch({ type: 'SET_CURRENT_TIME', time }),
     selectProduct,
@@ -548,6 +693,11 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveTab: (tab) => dispatch({ type: 'SET_TAB', tab }),
     setDetailsSheetOpen: (open) => dispatch({ type: 'SET_DETAILS_SHEET_OPEN', open }),
     setCommentsVideoId: (videoId) => dispatch({ type: 'SET_COMMENTS_VIDEO', videoId }),
+    setActiveCreatorHandle: (handle) => dispatch({ type: 'SET_ACTIVE_CREATOR', handle }),
+    toggleFollowCreator,
+    isFollowingCreator,
+    setIntroModalOpen: (open, markSeen) =>
+      dispatch({ type: 'SET_INTRO_MODAL_OPEN', open, markSeen }),
     setCameraResult: (result) => dispatch({ type: 'SET_CAMERA_RESULT', result }),
     addProductToBag,
     addCustomItemToBag,

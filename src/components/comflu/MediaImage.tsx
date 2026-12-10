@@ -21,7 +21,7 @@ export const MediaImage: React.FC<MediaImageProps> = ({
   if (!src || failed) {
     return (
       <div
-        className={`flex items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black text-zinc-600 ${className}`}
+        className={`flex items-center justify-center bg-slate-100 text-slate-400 ${className}`}
         aria-label={alt}
       >
         <Package className="h-6 w-6 opacity-60" />

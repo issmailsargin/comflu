@@ -15,34 +15,34 @@ export const BottomNav: React.FC = () => {
   }> = [
     {
       id: 'reels',
-      label: 'Reels',
-      icon: <PlaySquare className="h-[21px] w-[21px]" />,
+      label: 'Keşfet',
+      icon: <PlaySquare className="h-[20px] w-[20px]" />,
     },
     {
       id: 'camera',
-      label: 'Scan',
-      icon: <ScanLine className="h-[21px] w-[21px]" />,
+      label: 'Tara',
+      icon: <ScanLine className="h-[20px] w-[20px]" />,
       highlight: true,
     },
     {
       id: 'post',
-      label: 'Post',
-      icon: <PlusSquare className="h-[21px] w-[21px]" />,
+      label: 'Paylaş',
+      icon: <PlusSquare className="h-[20px] w-[20px]" />,
     },
     {
       id: 'bag',
-      label: 'Bag',
-      icon: <ShoppingBag className="h-[21px] w-[21px]" />,
+      label: 'Sepet',
+      icon: <ShoppingBag className="h-[20px] w-[20px]" />,
       badge: bagCount,
     },
   ];
 
   return (
     <nav
-      aria-label="Primary navigation"
-      className="z-40 shrink-0 border-t border-white/[0.08] bg-[#09090B]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
+      aria-label="Ana gezinme"
+      className="z-40 shrink-0 border-t border-slate-200/80 bg-white/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.04)]"
     >
-      <div className="mx-auto grid h-[66px] max-w-md grid-cols-4 items-center px-2">
+      <div className="mx-auto grid h-[68px] max-w-md grid-cols-4 items-center px-2">
         {tabs.map((tab) => {
           const active = state.activeTab === tab.id;
           return (
@@ -51,34 +51,38 @@ export const BottomNav: React.FC = () => {
               type="button"
               onClick={() => setActiveTab(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
-                active ? 'text-zinc-50' : 'text-zinc-500 hover:text-zinc-300'
+              className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 transition-all duration-200 active:scale-95 ${
+                active ? 'text-slate-900' : 'text-slate-400 hover:text-slate-700'
               }`}
             >
               {active && !tab.highlight && (
-                <span className="absolute top-0 h-[2px] w-7 rounded-full bg-cyan-400" />
+                <span className="animate-fade-in absolute top-0 h-[2.5px] w-7 rounded-full bg-slate-900" />
               )}
 
               <span
-                className={`relative flex items-center justify-center rounded-2xl transition-all ${
+                className={`relative flex items-center justify-center rounded-2xl transition-all duration-200 ${
                   tab.highlight
                     ? active
-                      ? 'h-9 w-13 bg-cyan-400 text-zinc-950 shadow-[0_0_24px_rgba(34,211,238,0.4)]'
-                      : 'h-9 w-13 border border-cyan-400/35 bg-cyan-500/[0.12] text-cyan-300 hover:border-cyan-400/60'
+                      ? 'h-9 w-14 bg-blue-600 text-white shadow-[0_8px_20px_rgba(37,99,235,0.32)]'
+                      : 'h-9 w-14 border border-blue-200/90 bg-blue-50 text-blue-600 hover:border-blue-300 hover:bg-blue-100/80'
                     : 'h-7 w-7'
                 }`}
               >
                 {tab.icon}
                 {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-cyan-400 px-1 font-mono text-[10px] font-bold tabular-nums text-zinc-950">
+                  <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-900 px-1 font-mono text-[10px] font-bold tabular-nums text-white shadow-sm">
                     {tab.badge}
                   </span>
                 )}
               </span>
 
               <span
-                className={`whitespace-nowrap text-[10px] font-medium tracking-tight ${
-                  active ? 'text-zinc-100' : 'text-zinc-500'
+                className={`whitespace-nowrap text-[10px] font-semibold tracking-tight transition-colors ${
+                  active
+                    ? tab.highlight
+                      ? 'text-blue-600'
+                      : 'text-slate-900'
+                    : 'text-slate-500'
                 }`}
               >
                 {tab.label}

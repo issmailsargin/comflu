@@ -14,31 +14,35 @@ export const ToastStack: React.FC = () => {
     >
       {state.toasts.map((toast) => {
         const accentBorder =
-          toast.tone === 'cyan'
-            ? 'border-cyan-400/35'
-            : toast.tone === 'amber'
-            ? 'border-amber-400/35'
-            : 'border-white/[0.12]';
+          toast.tone === 'emerald'
+            ? 'border-emerald-200/90'
+            : toast.tone === 'brand'
+            ? 'border-blue-200/90'
+            : 'border-slate-200/90';
 
-        const iconColor =
-          toast.tone === 'amber'
-            ? 'text-amber-400'
-            : 'text-cyan-400';
+        const iconBg =
+          toast.tone === 'emerald'
+            ? 'bg-emerald-50 text-emerald-600'
+            : toast.tone === 'brand'
+            ? 'bg-blue-50 text-blue-600'
+            : 'bg-slate-100 text-slate-700';
 
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border ${accentBorder} bg-zinc-950/92 px-3.5 py-2.5 shadow-2xl backdrop-blur-md`}
+            className={`animate-card-enter pointer-events-auto flex items-center gap-3 rounded-2xl border ${accentBorder} bg-white/95 px-3.5 py-2.5 shadow-[0_12px_36px_rgba(15,23,42,0.12)] backdrop-blur-xl`}
           >
-            {toast.tone === 'cyan' ? (
-              <Sparkles className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
-            ) : (
-              <CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
-            )}
+            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${iconBg}`}>
+              {toast.tone === 'brand' ? (
+                <Sparkles className="h-3.5 w-3.5" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-zinc-100">{toast.title}</p>
+              <p className="text-xs font-semibold text-slate-900">{toast.title}</p>
               {toast.description && (
-                <p className="mt-0.5 truncate text-[11px] text-zinc-400">
+                <p className="mt-0.5 truncate text-[11px] text-slate-500">
                   {toast.description}
                 </p>
               )}
@@ -46,8 +50,8 @@ export const ToastStack: React.FC = () => {
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
-              aria-label="Dismiss notification"
-              className="text-zinc-500 transition-colors hover:text-zinc-200"
+              aria-label="Bildirimi kapat"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
             >
               <X className="h-3.5 w-3.5" />
             </button>

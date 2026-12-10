@@ -46,13 +46,13 @@ export function sortOffers(
   });
 }
 
-export function formatUSD(amount: number): string {
-  if (typeof amount !== 'number' || Number.isNaN(amount)) return '$0';
-  return new Intl.NumberFormat('en-US', {
+export function formatTRY(amount: number): string {
+  if (typeof amount !== 'number' || Number.isNaN(amount)) return '₺0';
+  return new Intl.NumberFormat('tr-TR', {
     style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
-  }).format(amount);
+    currency: 'TRY',
+    maximumFractionDigits: 0,
+  }).format(Math.round(amount));
 }
 
 export function formatTime(seconds: number): string {
@@ -64,117 +64,155 @@ export function formatTime(seconds: number): string {
 
 export function formatCompactCount(count: number): string {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
+  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}B`;
   return String(count);
 }
 
+export function formatUpdatedTimestamp(iso?: string): string {
+  const date = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(date.getTime())) return 'Bugün, güncel';
+  const now = new Date();
+  const isToday =
+    date.getDate() === now.getDate() &&
+    date.getMonth() === now.getMonth() &&
+    date.getFullYear() === now.getFullYear();
+
+  const timeStr = date.toLocaleTimeString('tr-TR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  if (isToday) {
+    return `Bugün, ${timeStr}`;
+  }
+
+  const dateStr = date.toLocaleDateString('tr-TR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return `${dateStr}, ${timeStr}`;
+}
+
 /**
- * Guaranteed live direct retailer search URLs (never 404, real merchant pages)
+ * Direct verified Turkish marketplace search URLs (Trendyol, Hepsiburada, Amazon TR, N11)
  */
 export function buildStoreSearchUrl(store: StoreName, productName: string): string {
   const q = encodeURIComponent(productName.trim());
   switch (store) {
-    case 'Amazon':
-      return `https://www.amazon.com/s?k=${q}`;
-    case 'Best Buy':
-      return `https://www.bestbuy.com/site/searchpage.jsp?st=${q}`;
-    case 'Walmart':
-      return `https://www.walmart.com/search?q=${q}`;
-    case 'Target':
-      return `https://www.target.com/s?searchTerm=${q}`;
+    case 'Trendyol':
+      return `https://www.trendyol.com/sr?q=${q}`;
+    case 'Hepsiburada':
+      return `https://www.hepsiburada.com/ara?q=${q}`;
+    case 'Amazon TR':
+      return `https://www.amazon.com.tr/s?k=${q}`;
+    case 'N11':
+      return `https://www.n11.com/arama?q=${q}`;
   }
+}
+
+export function buildComparisonUrls(productName: string): {
+  akakceUrl: string;
+  cimriUrl: string;
+} {
+  const q = encodeURIComponent(productName.trim());
+  return {
+    akakceUrl: `https://www.akakce.com/arama/?q=${q}`,
+    cimriUrl: `https://www.cimri.com/arama?q=${q}`,
+  };
 }
 
 export function generateStoreOffersForPrice(
   productName: string,
-  basePrice: number,
+  basePriceTRY: number,
   seedId: string
 ): StoreOffer[] {
-  const safeBase = Math.max(15, Math.round(basePrice));
+  const safeBase = Math.max(150, Math.round(basePriceTRY));
   return [
     {
-      id: `${seedId}-amazon`,
-      store: 'Amazon',
+      id: `${seedId}-trendyol`,
+      store: 'Trendyol',
       price: Math.round(safeBase * 0.96),
       shippingCost: 0,
       deliveryDays: 1,
-      deliveryEstimate: 'Next-Day Prime',
+      deliveryEstimate: 'Yarın Kapında',
       inStock: true,
-      stockCount: 14,
-      sellerName: 'Amazon.com',
-      rating: 4.9,
-      reviewCount: 412,
-      url: buildStoreSearchUrl('Amazon', productName),
+      stockCount: 16,
+      sellerName: 'Trendyol Resmi Satıcı',
+      rating: 4.8,
+      reviewCount: 482,
+      url: buildStoreSearchUrl('Trendyol', productName),
     },
     {
-      id: `${seedId}-walmart`,
-      store: 'Walmart',
-      price: Math.round(safeBase * 0.99),
-      shippingCost: 0,
-      deliveryDays: 2,
-      deliveryEstimate: '2-Day Shipping',
-      inStock: true,
-      stockCount: 9,
-      sellerName: 'Walmart Official',
-      rating: 4.7,
-      reviewCount: 286,
-      url: buildStoreSearchUrl('Walmart', productName),
-    },
-    {
-      id: `${seedId}-bestbuy`,
-      store: 'Best Buy',
-      price: safeBase,
+      id: `${seedId}-amazontr`,
+      store: 'Amazon TR',
+      price: Math.round(safeBase * 0.98),
       shippingCost: 0,
       deliveryDays: 1,
-      deliveryEstimate: 'Same-Day Pickup',
+      deliveryEstimate: 'Prime ile Yarın',
       inStock: true,
-      stockCount: 8,
-      sellerName: 'Best Buy',
-      rating: 4.8,
-      reviewCount: 318,
-      url: buildStoreSearchUrl('Best Buy', productName),
+      stockCount: 12,
+      sellerName: 'Amazon.com.tr',
+      rating: 4.9,
+      reviewCount: 394,
+      url: buildStoreSearchUrl('Amazon TR', productName),
     },
     {
-      id: `${seedId}-target`,
-      store: 'Target',
+      id: `${seedId}-hepsiburada`,
+      store: 'Hepsiburada',
+      price: safeBase,
+      shippingCost: 0,
+      deliveryDays: 2,
+      deliveryEstimate: 'HepsiJet 1-2 Gün',
+      inStock: true,
+      stockCount: 9,
+      sellerName: 'Hepsiburada',
+      rating: 4.8,
+      reviewCount: 318,
+      url: buildStoreSearchUrl('Hepsiburada', productName),
+    },
+    {
+      id: `${seedId}-n11`,
+      store: 'N11',
       price: Math.round(safeBase * 1.03),
-      shippingCost: 6,
+      shippingCost: 49,
       deliveryDays: 3,
-      deliveryEstimate: '2–3 Days',
+      deliveryEstimate: '2-3 İş Günü',
       inStock: true,
       stockCount: 6,
-      sellerName: 'Target',
-      rating: 4.7,
-      reviewCount: 164,
-      url: buildStoreSearchUrl('Target', productName),
+      sellerName: 'Yetkili Mağaza',
+      rating: 4.6,
+      reviewCount: 145,
+      url: buildStoreSearchUrl('N11', productName),
     },
   ];
 }
 
 export function generateBudgetAlternatives(
   productName: string,
-  basePrice: number,
+  basePriceTRY: number,
   seedId: string
 ): BudgetAlternative[] {
-  const safeBase = Math.max(25, Math.round(basePrice));
+  const safeBase = Math.max(200, Math.round(basePriceTRY));
+  const prefix = productName.split(' ').slice(0, 2).join(' ');
   return [
     {
       id: `${seedId}-alt-1`,
-      name: `${productName.split(' ').slice(0, 2).join(' ')} Essential Edition`,
-      brand: 'Value Pick',
-      price: Math.round(safeBase * 0.52),
-      store: 'Amazon',
-      reason: 'Best-rated budget alternative with similar build',
-      url: buildStoreSearchUrl('Amazon', `${productName} budget alternative`),
+      name: `${prefix} Fiyat/Performans Muadili`,
+      brand: 'Fırsat Seçimi',
+      price: Math.round(safeBase * 0.54),
+      store: 'Trendyol',
+      reason: 'Benzer performans ve kullanıcı puanıyla yarı fiyatına alternatif',
+      url: buildStoreSearchUrl('Trendyol', `${productName} alternatif`),
     },
     {
       id: `${seedId}-alt-2`,
-      name: `${productName.split(' ').slice(0, 2).join(' ')} Lite Series`,
-      brand: 'Everyday',
-      price: Math.round(safeBase * 0.65),
-      store: 'Walmart',
-      reason: 'Lower-cost alternative with free 2-day delivery',
-      url: buildStoreSearchUrl('Walmart', `${productName} alternative`),
+      name: `${prefix} Günlük Seri Alternatif`,
+      brand: 'Ekonomik',
+      price: Math.round(safeBase * 0.66),
+      store: 'Hepsiburada',
+      reason: 'Ücretsiz kargo ve yüksek yorum puanlı bütçe dostu seçenek',
+      url: buildStoreSearchUrl('Hepsiburada', `${productName} muadil`),
     },
   ];
 }
