@@ -50,7 +50,7 @@ export const ToastStack: React.FC = () => {
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
-              aria-label="Bildirimi kapat"
+              aria-label="Dismiss notification"
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
             >
               <X className="h-3.5 w-3.5" />

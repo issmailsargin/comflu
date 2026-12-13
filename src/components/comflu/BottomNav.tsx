@@ -15,23 +15,23 @@ export const BottomNav: React.FC = () => {
   }> = [
     {
       id: 'reels',
-      label: 'Keşfet',
+      label: 'Discover',
       icon: <PlaySquare className="h-[20px] w-[20px]" />,
     },
     {
       id: 'camera',
-      label: 'Tara',
+      label: 'AI Scan',
       icon: <ScanLine className="h-[20px] w-[20px]" />,
       highlight: true,
     },
     {
       id: 'post',
-      label: 'Paylaş',
+      label: 'Create',
       icon: <PlusSquare className="h-[20px] w-[20px]" />,
     },
     {
       id: 'bag',
-      label: 'Sepet',
+      label: 'Bag',
       icon: <ShoppingBag className="h-[20px] w-[20px]" />,
       badge: bagCount,
     },
@@ -39,10 +39,10 @@ export const BottomNav: React.FC = () => {
 
   return (
     <nav
-      aria-label="Ana gezinme"
-      className="z-40 shrink-0 border-t border-slate-200/80 bg-white/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.04)]"
+      aria-label="Bottom navigation"
+      className="z-40 shrink-0 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.04)] backdrop-blur-xl"
     >
-      <div className="mx-auto grid h-[68px] max-w-md grid-cols-4 items-center px-2">
+      <div className="mx-auto grid h-[66px] max-w-md grid-cols-4 items-center px-2">
         {tabs.map((tab) => {
           const active = state.activeTab === tab.id;
           return (
@@ -52,11 +52,11 @@ export const BottomNav: React.FC = () => {
               onClick={() => setActiveTab(tab.id)}
               aria-current={active ? 'page' : undefined}
               className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 transition-all duration-200 active:scale-95 ${
-                active ? 'text-slate-900' : 'text-slate-400 hover:text-slate-700'
+                active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-700'
               }`}
             >
               {active && !tab.highlight && (
-                <span className="animate-fade-in absolute top-0 h-[2.5px] w-7 rounded-full bg-slate-900" />
+                <span className="animate-fade-in absolute top-0 h-[2.5px] w-7 rounded-full bg-slate-950" />
               )}
 
               <span
@@ -70,7 +70,7 @@ export const BottomNav: React.FC = () => {
               >
                 {tab.icon}
                 {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-900 px-1 font-mono text-[10px] font-bold tabular-nums text-white shadow-sm">
+                  <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-950 px-1 font-mono text-[10px] font-bold tabular-nums text-white shadow-sm">
                     {tab.badge}
                   </span>
                 )}
@@ -81,7 +81,7 @@ export const BottomNav: React.FC = () => {
                   active
                     ? tab.highlight
                       ? 'text-blue-600'
-                      : 'text-slate-900'
+                      : 'text-slate-950'
                     : 'text-slate-500'
                 }`}
               >

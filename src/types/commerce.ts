@@ -1,8 +1,16 @@
-export type StoreName = 'Trendyol' | 'Hepsiburada' | 'Amazon TR' | 'N11';
+export type StoreName =
+  | 'Amazon'
+  | 'Best Buy'
+  | 'Sephora'
+  | 'Nike'
+  | 'eBay'
+  | 'Apple Store'
+  | 'Target'
+  | 'Walmart';
 
-export type CategoryFilter = 'Tümü' | 'Kozmetik' | 'Teknoloji' | 'Moda' | 'Ev & Yaşam';
+export type CategoryFilter = 'All' | 'Tech' | 'Beauty' | 'Fashion' | 'Home & Living';
 
-export type ReelCategory = Exclude<CategoryFilter, 'Tümü'>;
+export type ReelCategory = Exclude<CategoryFilter, 'All'>;
 
 export type SortOption = 'lowest-price' | 'fastest-delivery';
 
@@ -40,6 +48,13 @@ export interface ProductHotspot {
   height: number;
 }
 
+export interface WorthBreakdown {
+  quality: number;
+  value: number;
+  satisfaction: number;
+  trend: number;
+}
+
 export interface TaggedProduct {
   id: string;
   name: string;
@@ -52,6 +67,10 @@ export interface TaggedProduct {
   startTime: number;
   endTime: number;
   confidence: number;
+  valueScore: number;
+  trustRating: number;
+  worthBreakdown: WorthBreakdown;
+  priceHistory30d: number[];
   hotspot: ProductHotspot;
   specs: string[];
   offers: StoreOffer[];
@@ -113,8 +132,8 @@ export interface PriceAnalysisSummary {
   fairRangeMax: number;
   verdict: string;
   buyingTip: string;
-  akakceUrl: string;
-  cimriUrl: string;
+  googleShoppingUrl: string;
+  amazonUrl: string;
 }
 
 export interface CameraScanResult {
@@ -127,12 +146,16 @@ export interface CameraScanResult {
   observedDetails?: string;
   capturedImageUrl: string;
   confidence: number;
+  valueScore: number;
+  trustRating: number;
+  worthBreakdown: WorthBreakdown;
+  priceHistory30d: number[];
   needsVerification?: boolean;
   priceUpdatedAt?: string;
   offers: StoreOffer[];
   alternatives: BudgetAlternative[];
   priceAnalysis?: PriceAnalysisSummary;
-  detectedVia?: 'vision' | 'barcode' | 'manual';
+  detectedVia?: 'vision' | 'barcode' | 'manual' | 'smart-match';
   sources?: Array<{ title: string; uri: string }>;
 }
 

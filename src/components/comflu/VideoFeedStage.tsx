@@ -1,11 +1,14 @@
 import React, { useEffect, useRef } from 'react';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { CategoryFilter } from '../../types/commerce';
 import { VideoSlide } from './VideoSlide';
 
+const CATEGORIES: CategoryFilter[] = ['All', 'Tech', 'Beauty', 'Fashion', 'Home & Living'];
+
 export const VideoFeedStage: React.FC = () => {
-  const { state, setActiveVideo } = useComflu();
-  const videos = state.videos;
+  const { state, filteredVideos, setActiveCategory, setActiveVideo } = useComflu();
+  const videos = filteredVideos;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -62,7 +65,9 @@ export const VideoFeedStage: React.FC = () => {
         state.detailsSheetOpen ||
         state.commentsVideoId ||
         state.activeCreatorHandle ||
-        state.introModalOpen
+        state.introModalOpen ||
+        state.aboutModalOpen ||
+        state.waitlistModal.open
       ) {
         return;
       }
@@ -84,70 +89,102 @@ export const VideoFeedStage: React.FC = () => {
     state.commentsVideoId,
     state.activeCreatorHandle,
     state.introModalOpen,
+    state.aboutModalOpen,
+    state.waitlistModal.open,
   ]);
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#F8FAFC]">
-      {/* Pure Uninterrupted Vertical Snap-Scrolling Reels Stage (Zero Category Clutter) */}
-      <div
-        ref={containerRef}
-        className="h-full w-full snap-y snap-mandatory overflow-y-scroll no-scrollbar"
-      >
-        {videos.map((video) => (
-          <div
-            key={video.id}
-            data-video-id={video.id}
-            ref={(node) => {
-              if (node) slideRefs.current.set(video.id, node);
-              else slideRefs.current.delete(video.id);
-            }}
-            className="h-full w-full snap-start snap-always"
-          >
-            <VideoSlide video={video} isActive={video.id === state.activeVideoId} />
-          </div>
-        ))}
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#F8FAFC]">
+      {/* Sleek Pure-White Category Filter Bar */}
+      <div className="z-20 shrink-0 border-b border-slate-100 bg-white/90 px-3 py-2 backdrop-blur-md">
+        <div className="no-scrollbar mx-auto flex max-w-md items-center gap-1.5 overflow-x-auto sm:justify-center">
+          {CATEGORIES.map((category) => {
+            const active = state.activeCategory === category;
+            return (
+              <button
+                key={category}
+                type="button"
+                onClick={() => {
+                  setActiveCategory(category);
+                  if (containerRef.current) {
+                    containerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 ${
+                  active
+                    ? 'bg-slate-950 text-white shadow-xs'
+                    : 'bg-slate-100/90 text-slate-600 hover:bg-slate-200/80 hover:text-slate-950'
+                }`}
+              >
+                {category}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Crisp Pure-White Floating Desktop Vertical Controls */}
-      {videos.length > 1 && (
-        <div className="hidden md:flex flex-col items-center gap-2.5 absolute right-6 top-1/2 -translate-y-1/2 z-20">
-          <button
-            type="button"
-            onClick={() => scrollToIndex(Math.max(0, activeIndex - 1))}
-            disabled={activeIndex <= 0}
-            aria-label="Önceki video"
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-slate-700 shadow-[0_8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-30"
-          >
-            <ChevronUp className="h-4 w-4" />
-          </button>
-
-          <div className="flex flex-col items-center gap-1 py-1">
-            {videos.map((v, idx) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => scrollToIndex(idx)}
-                aria-label={`Video ${idx + 1}`}
-                className={`rounded-full transition-all duration-300 ${
-                  idx === activeIndex
-                    ? 'h-5 w-1.5 bg-slate-900'
-                    : 'h-1.5 w-1.5 bg-slate-300 hover:bg-slate-400'
-                }`}
-              />
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => scrollToIndex(Math.min(videos.length - 1, activeIndex + 1))}
-            disabled={activeIndex >= videos.length - 1}
-            aria-label="Sonraki video"
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-slate-700 shadow-[0_8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md transition-all duration-200 hover:translate-y-0.5 hover:border-slate-300 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-30"
-          >
-            <ChevronDown className="h-4 w-4" />
-          </button>
+      {/* Vertical Snap-Scrolling Reels Stage */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div
+          ref={containerRef}
+          className="no-scrollbar h-full w-full snap-y snap-mandatory overflow-y-scroll"
+        >
+          {videos.map((video) => (
+            <div
+              key={video.id}
+              data-video-id={video.id}
+              ref={(node) => {
+                if (node) slideRefs.current.set(video.id, node);
+                else slideRefs.current.delete(video.id);
+              }}
+              className="h-full w-full snap-start snap-always"
+            >
+              <VideoSlide video={video} isActive={video.id === state.activeVideoId} />
+            </div>
+          ))}
         </div>
-      )}
+
+        {/* Floating Desktop Vertical Controls */}
+        {videos.length > 1 && (
+          <div className="absolute right-6 top-1/2 z-20 hidden -translate-y-1/2 flex-col items-center gap-2.5 md:flex">
+            <button
+              type="button"
+              onClick={() => scrollToIndex(Math.max(0, activeIndex - 1))}
+              disabled={activeIndex <= 0}
+              aria-label="Previous video"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-slate-700 shadow-[0_8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-30"
+            >
+              <ChevronUp className="h-4 w-4" />
+            </button>
+
+            <div className="flex flex-col items-center gap-1 py-1">
+              {videos.map((v, idx) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => scrollToIndex(idx)}
+                  aria-label={`Reel ${idx + 1}`}
+                  className={`rounded-full transition-all duration-300 ${
+                    idx === activeIndex
+                      ? 'h-5 w-1.5 bg-slate-950'
+                      : 'h-1.5 w-1.5 bg-slate-300 hover:bg-slate-400'
+                  }`}
+                />
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => scrollToIndex(Math.min(videos.length - 1, activeIndex + 1))}
+              disabled={activeIndex >= videos.length - 1}
+              aria-label="Next video"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-slate-700 shadow-[0_8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md transition-all duration-200 hover:translate-y-0.5 hover:border-slate-300 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-30"
+            >
+              <ChevronDown className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

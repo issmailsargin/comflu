@@ -20,7 +20,7 @@ export default async function handler(req: any, res: any) {
     console.error('Serverless /api/price-analyze error:', error?.message || error);
     return res.status(500).json({
       success: false,
-      error: 'Fiyat analizi şu an tamamlanamadı.',
+      error: 'Price comparison could not be completed right now.',
     });
   }
 }

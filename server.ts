@@ -696,15 +696,13 @@ app.post('/api/quick-scan', async (req, res) => {
 
     const cleanBase64 = imageBase64 ? imageBase64.replace(/^data:image\/[a-z]+;base64,/, '') : '';
 
-    // Fast Google Lens direct search generator
     const generateMarketplaceLinks = (name: string) => {
       const q = encodeURIComponent((name || 'product').trim());
       return {
-        trendyol: `https://www.trendyol.com/sr?q=${q}`,
-        amazon: `https://www.amazon.com.tr/s?k=${q}`,
+        amazon: `https://www.amazon.com/s?k=${q}`,
+        bestBuy: `https://www.bestbuy.com/site/searchpage.jsp?st=${q}`,
         googleShopping: `https://www.google.com/search?tbm=shop&q=${q}`,
-        hepsiburada: `https://www.hepsiburada.com/ara?q=${q}`,
-        googleLens: `https://www.google.com/search?q=${q}&tbm=shop`,
+        walmart: `https://www.walmart.com/search?q=${q}`,
       };
     };
 
@@ -862,11 +860,10 @@ Context: ${videoTitle || promptContext || 'Product in video'}`;
         currency: '$',
         confidenceScore: 90,
         marketplaceUrls: {
-          trendyol: `https://www.trendyol.com/sr?q=${encodeURIComponent(fallbackName)}`,
-          amazon: `https://www.amazon.com.tr/s?k=${encodeURIComponent(fallbackName)}`,
+          amazon: `https://www.amazon.com/s?k=${encodeURIComponent(fallbackName)}`,
+          bestBuy: `https://www.bestbuy.com/site/searchpage.jsp?st=${encodeURIComponent(fallbackName)}`,
           googleShopping: `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(fallbackName)}`,
-          hepsiburada: `https://www.hepsiburada.com/ara?q=${encodeURIComponent(fallbackName)}`,
-          googleLens: `https://www.google.com/search?q=${encodeURIComponent(fallbackName)}&tbm=shop`,
+          walmart: `https://www.walmart.com/search?q=${encodeURIComponent(fallbackName)}`,
         },
         googleLensUrl: `https://www.google.com/search?q=${encodeURIComponent(fallbackName)}&tbm=shop`,
       },
@@ -875,7 +872,7 @@ Context: ${videoTitle || promptContext || 'Product in video'}`;
   }
 });
 
-// POST /api/visual-search - High-Accuracy Forensic Visual Product Recognition + Real TR Price Analysis
+// POST /api/visual-search - High-Accuracy Visual Product Recognition + Global USD Price Analysis
 app.post('/api/visual-search', async (req, res) => {
   try {
     const {
@@ -901,7 +898,7 @@ app.post('/api/visual-search', async (req, res) => {
     console.error('Visual search route error:', error?.message || error);
     return res.status(500).json({
       success: false,
-      error: 'Ürün şu an analiz edilemedi. Lütfen tekrar deneyin.',
+      error: 'Unable to analyze this image right now. Please try again.',
     });
   }
 });
@@ -916,7 +913,7 @@ app.post('/api/price-analyze', async (req, res) => {
     console.error('Price analyze route error:', error?.message || error);
     return res.status(500).json({
       success: false,
-      error: 'Fiyat analizi şu an tamamlanamadı.',
+      error: 'Price comparison could not be completed right now.',
     });
   }
 });

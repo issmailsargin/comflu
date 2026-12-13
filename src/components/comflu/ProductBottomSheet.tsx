@@ -16,7 +16,7 @@ import { useComflu } from '../../store/ComfluContext';
 import {
   buildComparisonUrls,
   formatTime,
-  formatTRY,
+  formatUSD,
   formatUpdatedTimestamp,
   getBestOffer,
   getMaxSavings,
@@ -24,6 +24,7 @@ import {
   sortOffers,
 } from '../../utils/pricing';
 import { MediaImage } from './MediaImage';
+import { PriceHistorySparkline } from './PriceHistorySparkline';
 
 export const ProductBottomSheet: React.FC = () => {
   const {
@@ -47,7 +48,7 @@ export const ProductBottomSheet: React.FC = () => {
   const maxSavings = getMaxSavings(selectedProduct.offers);
   const sortedOffers = sortOffers(selectedProduct.offers, state.sortBy, state.inStockOnly);
   const inBag = isInBag(selectedProduct.id);
-  const { akakceUrl, cimriUrl } = buildComparisonUrls(
+  const { googleShoppingUrl, amazonUrl } = buildComparisonUrls(
     `${selectedProduct.brand} ${selectedProduct.name}`
   );
 
@@ -55,24 +56,24 @@ export const ProductBottomSheet: React.FC = () => {
     <div className="animate-fade-in fixed inset-0 z-[65] flex items-end justify-center bg-slate-950/40 backdrop-blur-sm">
       <div className="fixed inset-0" onClick={() => setDetailsSheetOpen(false)} />
 
-      <div className="animate-sheet-rise relative z-10 flex max-h-[86vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
+      <div className="animate-sheet-rise relative z-10 flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200" />
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <div className="min-w-0">
-            <h2 className="font-display text-sm font-bold text-slate-900">
-              Fiyat Analizi &amp; Mağazalar
+            <h2 className="font-display text-sm font-bold text-slate-950">
+              AI Price Match &amp; Retailers
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
               <Clock className="h-3 w-3 shrink-0 text-slate-400" />
-              <span>Fiyat güncelleme: {formatUpdatedTimestamp(selectedProduct.priceUpdatedAt)}</span>
+              <span>Updated: {formatUpdatedTimestamp(selectedProduct.priceUpdatedAt)}</span>
             </p>
           </div>
           <button
             type="button"
             onClick={() => setDetailsSheetOpen(false)}
-            aria-label="Ürün panelini kapat"
+            aria-label="Close product panel"
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-4 w-4" />
@@ -80,7 +81,6 @@ export const ProductBottomSheet: React.FC = () => {
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          {/* Other Tagged Items in Active Reel */}
           {activeVideo.taggedProducts.length > 1 && (
             <div className="grid grid-cols-3 gap-2">
               {activeVideo.taggedProducts.map((item) => {
@@ -109,7 +109,7 @@ export const ProductBottomSheet: React.FC = () => {
                     </p>
                     {itemBest && (
                       <span className="font-mono text-[11px] font-semibold tabular-nums text-emerald-600">
-                        {formatTRY(getTotalPrice(itemBest))}
+                        {formatUSD(getTotalPrice(itemBest))}
                       </span>
                     )}
                   </button>
@@ -135,10 +135,10 @@ export const ProductBottomSheet: React.FC = () => {
                   <span className="text-blue-600">{selectedProduct.brand}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums text-emerald-600">
-                    %{selectedProduct.confidence.toFixed(0)} eşleşme
+                    {selectedProduct.confidence.toFixed(1)}% match
                   </span>
                 </div>
-                <h3 className="mt-0.5 font-display text-sm font-bold leading-snug text-slate-900">
+                <h3 className="mt-0.5 line-clamp-2 font-display text-sm font-bold leading-snug text-slate-950">
                   {selectedProduct.name}
                 </h3>
                 {selectedProduct.variant && (
@@ -156,17 +156,22 @@ export const ProductBottomSheet: React.FC = () => {
               <div className="mt-3.5 space-y-3 border-t border-slate-200/80 pt-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      <span>En Ucuz · {bestOffer.store}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100/90 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                        <ShieldCheck className="h-3 w-3" />
+                        Best Price
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        {bestOffer.store}
+                      </span>
                     </div>
-                    <div className="mt-0.5 flex items-baseline gap-2">
+                    <div className="mt-1 flex items-baseline gap-2">
                       <span className="font-mono text-xl font-bold tabular-nums text-slate-950">
-                        {formatTRY(getTotalPrice(bestOffer))}
+                        {formatUSD(getTotalPrice(bestOffer))}
                       </span>
                       {maxSavings > 0 && (
                         <span className="text-xs font-semibold text-emerald-600">
-                          {formatTRY(maxSavings)} kâr
+                          Save {formatUSD(maxSavings)}
                         </span>
                       )}
                     </div>
@@ -183,44 +188,52 @@ export const ProductBottomSheet: React.FC = () => {
                       }`}
                     >
                       <ShoppingBag className="h-3.5 w-3.5" />
-                      <span>{inBag ? 'Sepette' : 'Sepet'}</span>
+                      <span>{inBag ? 'Saved' : 'Save'}</span>
                     </button>
                     <a
                       href={bestOffer.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
+                      className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
                     >
-                      <span>Ürüne Git</span>
+                      <span>Buy Now</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </div>
                 </div>
 
-                {/* Live Turkish Price Comparison Links */}
+                {/* Live International Price Verification Links */}
                 <div className="grid grid-cols-2 gap-2">
                   <a
-                    href={akakceUrl}
+                    href={googleShoppingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-800 transition-all hover:border-blue-400 hover:text-blue-700 active:scale-95"
                   >
-                    <span>Akakçe Canlı Fiyat</span>
+                    <span>Google Shopping</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                   <a
-                    href={cimriUrl}
+                    href={amazonUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-800 transition-all hover:border-blue-400 hover:text-blue-700 active:scale-95"
                   >
-                    <span>Cimri Karşılaştır</span>
+                    <span>Amazon Live</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
               </div>
             )}
           </div>
+
+          {/* Unique Per-Product Value Score, Worth Breakdown, Trust & 30-Day Price Trend */}
+          <PriceHistorySparkline
+            valueScore={selectedProduct.valueScore}
+            trustRating={selectedProduct.trustRating}
+            worthBreakdown={selectedProduct.worthBreakdown}
+            priceHistory30d={selectedProduct.priceHistory30d}
+          />
 
           {/* Segmented Section Tabs */}
           {selectedProduct.alternatives.length > 0 && (
@@ -230,11 +243,11 @@ export const ProductBottomSheet: React.FC = () => {
                 onClick={() => setSectionTab('stores')}
                 className={`h-9 rounded-lg text-xs font-semibold transition-all ${
                   sectionTab === 'stores'
-                    ? 'bg-white text-slate-900 shadow-sm'
+                    ? 'bg-white text-slate-950 shadow-sm'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                Mağazalar ({selectedProduct.offers.length})
+                Retailers ({selectedProduct.offers.length})
               </button>
               <button
                 type="button"
@@ -246,7 +259,7 @@ export const ProductBottomSheet: React.FC = () => {
                 }`}
               >
                 <Tag className="h-3.5 w-3.5" />
-                <span>Daha Uygun ({selectedProduct.alternatives.length})</span>
+                <span>Smart Dupes ({selectedProduct.alternatives.length})</span>
               </button>
             </div>
           )}
@@ -261,24 +274,24 @@ export const ProductBottomSheet: React.FC = () => {
                     onClick={() => setSortBy('lowest-price')}
                     className={`flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
                       state.sortBy === 'lowest-price'
-                        ? 'border-slate-900 bg-slate-900 text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
+                        ? 'border-slate-950 bg-slate-950 text-white'
+                        : 'border-slate-200 bg-white text-slate-600 hover:text-slate-950'
                     }`}
                   >
                     <ArrowDownWideNarrow className="h-3 w-3" />
-                    <span>En Ucuz</span>
+                    <span>Lowest Price</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setSortBy('fastest-delivery')}
                     className={`flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
                       state.sortBy === 'fastest-delivery'
-                        ? 'border-slate-900 bg-slate-900 text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
+                        ? 'border-slate-950 bg-slate-950 text-white'
+                        : 'border-slate-200 bg-white text-slate-600 hover:text-slate-950'
                     }`}
                   >
                     <Zap className="h-3 w-3" />
-                    <span>En Hızlı</span>
+                    <span>Fastest</span>
                   </button>
                 </div>
 
@@ -288,7 +301,7 @@ export const ProductBottomSheet: React.FC = () => {
                   className={`flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
                     state.inStockOnly
                       ? 'border-blue-200 bg-blue-50 text-blue-700'
-                      : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
+                      : 'border-slate-200 bg-white text-slate-600 hover:text-slate-950'
                   }`}
                 >
                   <span
@@ -300,7 +313,7 @@ export const ProductBottomSheet: React.FC = () => {
                   >
                     {state.inStockOnly && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                   </span>
-                  <span>Stokta</span>
+                  <span>In Stock</span>
                 </button>
               </div>
 
@@ -327,12 +340,12 @@ export const ProductBottomSheet: React.FC = () => {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="font-display text-sm font-bold text-slate-900">
+                            <span className="font-display text-sm font-bold text-slate-950">
                               {offer.store}
                             </span>
                             {isBest && (
-                              <span className="text-[11px] font-semibold text-emerald-600">
-                                · En İyi Fiyat
+                              <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                Best Price
                               </span>
                             )}
                           </div>
@@ -349,12 +362,12 @@ export const ProductBottomSheet: React.FC = () => {
 
                         <div className="text-right">
                           <span className="font-mono text-sm font-bold tabular-nums text-slate-950">
-                            {formatTRY(getTotalPrice(offer))}
+                            {formatUSD(getTotalPrice(offer))}
                           </span>
                           <p className="text-[10px] text-slate-500">
                             {offer.shippingCost === 0
-                              ? 'Ücretsiz Kargo'
-                              : `+${formatTRY(offer.shippingCost)} kargo`}
+                              ? 'Free Shipping'
+                              : `+${formatUSD(offer.shippingCost)} shipping`}
                           </p>
                         </div>
                       </div>
@@ -367,7 +380,7 @@ export const ProductBottomSheet: React.FC = () => {
                             className="flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                           >
                             <ShoppingBag className="h-3 w-3" />
-                            <span>Sepete Ekle</span>
+                            <span>Save to Bag</span>
                           </button>
                           <a
                             href={offer.url}
@@ -375,11 +388,11 @@ export const ProductBottomSheet: React.FC = () => {
                             rel="noopener noreferrer"
                             className={`flex h-8 items-center gap-1 whitespace-nowrap rounded-lg px-3.5 text-[11px] font-semibold transition-all active:scale-95 ${
                               isBest
-                                ? 'bg-slate-900 text-white hover:bg-blue-600'
+                                ? 'bg-slate-950 text-white hover:bg-blue-600'
                                 : 'bg-slate-100 text-slate-900 hover:bg-slate-200'
                             }`}
                           >
-                            <span>{offer.store}’a Git</span>
+                            <span>Shop {offer.store}</span>
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         </div>
@@ -391,7 +404,7 @@ export const ProductBottomSheet: React.FC = () => {
             </div>
           )}
 
-          {/* Cheaper Alternatives Tab */}
+          {/* Smart Dupes / Budget Alternatives Tab */}
           {sectionTab === 'dupes' && selectedProduct.alternatives.length > 0 && (
             <div className="space-y-2.5 pb-2">
               {selectedProduct.alternatives.map((alt, idx) => {
@@ -417,16 +430,18 @@ export const ProductBottomSheet: React.FC = () => {
                             <>
                               <span aria-hidden="true">·</span>
                               <span className="font-mono font-bold text-blue-600">
-                                %{pctOff} daha uygun
+                                {pctOff}% less
                               </span>
                             </>
                           )}
                         </div>
-                        <p className="mt-0.5 text-sm font-bold text-slate-900">{alt.name}</p>
+                        <p className="mt-0.5 line-clamp-2 text-sm font-bold text-slate-950">
+                          {alt.name}
+                        </p>
                         <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{alt.reason}</p>
                       </div>
                       <span className="shrink-0 font-mono text-base font-bold tabular-nums text-blue-700">
-                        {formatTRY(alt.price)}
+                        {formatUSD(alt.price)}
                       </span>
                     </div>
 
@@ -443,22 +458,22 @@ export const ProductBottomSheet: React.FC = () => {
                             store: alt.store,
                             price: alt.price,
                             shippingCost: 0,
-                            deliveryEstimate: '1-2 İş Günü',
+                            deliveryEstimate: '2-Day Shipping',
                             url: alt.url,
                           })
                         }
                         className="flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         <ShoppingBag className="h-3 w-3" />
-                        <span>Sepet</span>
+                        <span>Save</span>
                       </button>
                       <a
                         href={alt.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg bg-slate-900 px-3.5 text-[11px] font-semibold text-white hover:bg-blue-600"
+                        className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg bg-slate-950 px-3.5 text-[11px] font-semibold text-white hover:bg-blue-600"
                       >
-                        <span>{alt.store}’da Gör</span>
+                        <span>View on {alt.store}</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>

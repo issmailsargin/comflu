@@ -14,14 +14,13 @@ import {
   ChevronRight,
   X,
   ShieldCheck,
-  Info,
 } from 'lucide-react';
 import { TaggedProduct, VideoPost } from '../../types/commerce';
 import { useComflu } from '../../store/ComfluContext';
 import {
   formatCompactCount,
   formatTime,
-  formatTRY,
+  formatUSD,
   getBestOffer,
   getTotalPrice,
 } from '../../utils/pricing';
@@ -48,7 +47,6 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
     setActiveCreatorHandle,
     toggleFollowCreator,
     isFollowingCreator,
-    setIntroModalOpen,
     pushToast,
   } = useComflu();
 
@@ -143,6 +141,15 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
     }
   };
 
+  const handleToggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (videoRef.current) {
+      videoRef.current.muted = nextMuted;
+    }
+    pushToast(nextMuted ? 'Audio Muted' : 'Audio Unmuted', video.title, 'default');
+  };
+
   const handleSeek = (targetSeconds: number) => {
     const clamped = Math.max(0, Math.min(duration, targetSeconds));
     setLocalTime(clamped);
@@ -173,18 +180,18 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(shareUrl);
       }
-      pushToast('Bağlantı kopyalandı', video.title, 'brand');
+      pushToast('Link Copied', video.title, 'brand');
     } catch {
-      pushToast('Paylaşıma hazır', video.title, 'brand');
+      pushToast('Ready to Share', video.title, 'brand');
     }
   };
 
   const progressPct = duration > 0 ? Math.min(100, (localTime / duration) * 100) : 0;
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center sm:py-3.5">
-      {/* Sleek Pure-White Elevated 9:16 Reels Frame */}
-      <div className="relative h-full w-full max-w-[436px] overflow-hidden bg-slate-100 sm:aspect-[9/16] sm:w-auto sm:rounded-[30px] sm:border sm:border-slate-200/90 sm:shadow-[0_24px_70px_rgba(15,23,42,0.12)]">
+    <div className="relative flex h-full w-full items-center justify-center sm:py-3">
+      {/* Pure-White Elevated 9:16 Reels Frame */}
+      <div className="relative h-full w-full max-w-[432px] overflow-hidden bg-slate-100 sm:aspect-[9/16] sm:w-auto sm:rounded-[30px] sm:border sm:border-slate-200/90 sm:shadow-[0_24px_70px_rgba(15,23,42,0.12)]">
         {/* Tappable Media Canvas */}
         <div
           ref={frameRef}
@@ -219,11 +226,11 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
             </div>
           )}
 
-          {/* Subtle Editorial Contrast Gradients */}
+          {/* Editorial Contrast Gradients */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-slate-950/50 via-slate-950/15 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-slate-950/75 via-slate-950/32 to-transparent" />
 
-          {/* Animated Pulsing Optical Hotspots Anchored Directly on Products */}
+          {/* Animated Optical Hotspots */}
           {!isLocking &&
             video.taggedProducts.map((item) => {
               const cx = item.hotspot.x + item.hotspot.width / 2;
@@ -235,8 +242,8 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 <button
                   key={item.id}
                   type="button"
-                  title={`${item.brand} fiyatlarını gör`}
-                  aria-label={`${item.name} ürününü incele`}
+                  title={`Compare ${item.brand} prices`}
+                  aria-label={`Inspect ${item.name}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     scanAtPoint(video.id, cx, cy, true);
@@ -317,7 +324,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                   />
                 </div>
 
-                {/* Crisp White Floating Lock Tag */}
+                {/* Floating Lock Tag */}
                 <div
                   className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 ${
                     activeScan.lockY > 68 ? '-top-12' : 'top-14'
@@ -326,7 +333,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                   {isLocking ? (
                     <div className="flex items-center gap-2 whitespace-nowrap rounded-2xl border border-slate-200 bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-slate-900 shadow-xl backdrop-blur-md">
                       <span className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-                      <span>Ürün kilitleniyor...</span>
+                      <span>Matching product...</span>
                     </div>
                   ) : highlightedProduct && bestOffer ? (
                     <div
@@ -339,7 +346,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                       <span className="font-semibold text-slate-900">{highlightedProduct.brand}</span>
                       <span className="text-slate-300" aria-hidden="true">·</span>
                       <span className="font-mono font-bold tabular-nums text-emerald-600">
-                        {formatTRY(getTotalPrice(bestOffer))}
+                        {formatUSD(getTotalPrice(bestOffer))}
                       </span>
                       <button
                         type="button"
@@ -347,7 +354,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                           e.stopPropagation();
                           clearScanLock();
                         }}
-                        aria-label="Kilidi kaldır"
+                        aria-label="Clear scan lock"
                         className="ml-0.5 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                       >
                         <X className="h-3 w-3" />
@@ -360,7 +367,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
           )}
         </div>
 
-        {/* Minimal Floating Top Bar: Clickable Creator Profile + Info + Scan Item */}
+        {/* Floating Top Bar: Creator Profile + Scan Product */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 p-3.5">
           <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 rounded-2xl border border-white/80 bg-white/94 py-1.5 pl-2 pr-2 shadow-md backdrop-blur-md">
             <button
@@ -370,9 +377,9 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 setActiveCreatorHandle(video.creatorHandle);
               }}
               className="flex min-w-0 items-center gap-2 text-left transition-opacity hover:opacity-80"
-              aria-label={`${video.creatorName} profilini aç`}
+              aria-label={`Open ${video.creatorName} profile`}
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-900 font-display text-[11px] font-bold text-white">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-950 font-display text-[11px] font-bold text-white">
                 {video.creatorName.trim().charAt(0).toUpperCase() || 'C'}
               </span>
               <div className="min-w-0 leading-tight">
@@ -397,27 +404,14 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
               className={`ml-1 shrink-0 rounded-xl px-2.5 py-1 text-[10px] font-bold transition-all active:scale-95 ${
                 isFollowing
                   ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  : 'bg-slate-900 text-white hover:bg-blue-600'
+                  : 'bg-slate-950 text-white hover:bg-blue-600'
               }`}
             >
-              {isFollowing ? 'Takipte' : 'Takip Et'}
+              {isFollowing ? 'Following' : 'Follow'}
             </button>
           </div>
 
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIntroModalOpen(true);
-              }}
-              aria-label="Comflu hakkında bilgi"
-              title="Comflu nasıl çalışır?"
-              className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/85 bg-white/94 text-slate-700 shadow-md backdrop-blur-md transition-all hover:text-blue-600 active:scale-95"
-            >
-              <Info className="h-4 w-4" />
-            </button>
-
             <button
               type="button"
               onClick={(e) => {
@@ -441,13 +435,13 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 }`}
               />
               <span>
-                {isLocking ? 'Taranıyor...' : isLocked ? 'Fiyatlar' : 'Ürünü Tara'}
+                {isLocking ? 'Scanning...' : isLocked ? 'AI Price Match' : 'Scan Product'}
               </span>
             </button>
           </div>
         </div>
 
-        {/* Right Edge Sleek Social & Bag Rail */}
+        {/* Right Edge Social, Bag & Audio Mute/Unmute Rail */}
         <div className="absolute bottom-56 right-3 z-30 flex flex-col items-center gap-2.5">
           <button
             type="button"
@@ -455,17 +449,17 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
               e.stopPropagation();
               toggleLikeVideo(video.id);
             }}
-            aria-label="Videoyu beğen"
+            aria-label="Like video"
             className="flex flex-col items-center gap-0.5 transition-transform duration-150 hover:scale-105 active:scale-90"
           >
             <span
-              className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-colors ${
+              className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-colors ${
                 isLiked
                   ? 'border-rose-200 bg-rose-500 text-white'
                   : 'border-white/85 bg-white/92 text-slate-800 hover:bg-white'
               }`}
             >
-              <Heart className={`h-[18px] w-[18px] ${isLiked ? 'fill-white' : ''}`} />
+              <Heart className={`h-[17px] w-[17px] ${isLiked ? 'fill-white' : ''}`} />
             </span>
             <span className="font-mono text-[10px] font-semibold tabular-nums text-white drop-shadow-[0_1px_4px_rgba(15,23,42,0.8)]">
               {formatCompactCount(video.likesCount)}
@@ -478,11 +472,11 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
               e.stopPropagation();
               setCommentsVideoId(video.id);
             }}
-            aria-label="Yorumları aç"
+            aria-label="Open comments"
             className="flex flex-col items-center gap-0.5 transition-transform duration-150 hover:scale-105 active:scale-90"
           >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-colors hover:bg-white">
-              <MessageCircle className="h-[18px] w-[18px]" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-colors hover:bg-white">
+              <MessageCircle className="h-[17px] w-[17px]" />
             </span>
             <span className="font-mono text-[10px] font-semibold tabular-nums text-white drop-shadow-[0_1px_4px_rgba(15,23,42,0.8)]">
               {video.comments.length}
@@ -496,20 +490,20 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 e.stopPropagation();
                 addProductToBag(highlightedProduct, bestOffer, video.id);
               }}
-              aria-label="Sepete ekle"
+              aria-label="Save to bag"
               className="flex flex-col items-center gap-0.5 transition-transform duration-150 hover:scale-105 active:scale-90"
             >
               <span
-                className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-colors ${
+                className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-colors ${
                   alreadyInBag
                     ? 'border-emerald-200 bg-emerald-600 text-white'
                     : 'border-white/85 bg-white/92 text-slate-800 hover:bg-white'
                 }`}
               >
-                <ShoppingBag className="h-[18px] w-[18px]" />
+                <ShoppingBag className="h-[17px] w-[17px]" />
               </span>
               <span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(15,23,42,0.8)]">
-                {alreadyInBag ? 'Sepette' : 'Sepet'}
+                {alreadyInBag ? 'Saved' : 'Save'}
               </span>
             </button>
           )}
@@ -520,36 +514,46 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
               e.stopPropagation();
               handleShare();
             }}
-            aria-label="Paylaş"
+            aria-label="Share reel"
             className="flex flex-col items-center gap-0.5 transition-transform duration-150 hover:scale-105 active:scale-90"
           >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-colors hover:bg-white">
-              <Share2 className="h-[18px] w-[18px]" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-colors hover:bg-white">
+              <Share2 className="h-[17px] w-[17px]" />
             </span>
           </button>
 
-          {hasRealVideo && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsMuted((prev) => !prev);
-              }}
-              aria-label={isMuted ? 'Sesi aç' : 'Sesi kapat'}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md"
+          {/* Always-Available Mute / Unmute Toggle */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleToggleMute();
+            }}
+            aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+            title={isMuted ? 'Unmute' : 'Mute'}
+            className="flex flex-col items-center gap-0.5 transition-transform duration-150 hover:scale-105 active:scale-90"
+          >
+            <span
+              className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-colors ${
+                !isMuted
+                  ? 'border-slate-900 bg-slate-950 text-white'
+                  : 'border-white/85 bg-white/92 text-slate-800 hover:bg-white'
+              }`}
             >
               {isMuted ? (
-                <VolumeX className="h-[18px] w-[18px]" />
+                <VolumeX className="h-[17px] w-[17px]" />
               ) : (
-                <Volume2 className="h-[18px] w-[18px]" />
+                <Volume2 className="h-[17px] w-[17px]" />
               )}
-            </button>
-          )}
+            </span>
+            <span className="text-[10px] font-semibold text-white drop-shadow-[0_1px_4px_rgba(15,23,42,0.8)]">
+              {isMuted ? 'Muted' : 'Sound'}
+            </span>
+          </button>
         </div>
 
-        {/* Bottom Single-Product Direct Floating Card + Caption + Timeline */}
+        {/* Bottom Single-Product Floating Card + Caption + Timeline */}
         <div className="absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2.5 p-3.5">
-          {/* Elevated Pure-White Direct Product Card (1 Hero Product Per Reel) */}
           {highlightedProduct && bestOffer && (
             <div
               key={highlightedProduct.id}
@@ -582,34 +586,38 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 }}
                 className="min-w-0 flex-1 text-left"
               >
-                <div className="flex items-center gap-1 text-[10px] font-bold text-emerald-600">
-                  <ShieldCheck className="h-3 w-3 shrink-0" />
-                  <span className="truncate">En Ucuz · {bestOffer.store}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                    <ShieldCheck className="h-3 w-3 shrink-0" />
+                    Best Price
+                  </span>
+                  <span className="truncate text-[10px] font-semibold text-slate-500">
+                    {bestOffer.store}
+                  </span>
                 </div>
-                <p className="mt-0.5 truncate text-xs font-bold text-slate-900">
+                <p className="mt-0.5 line-clamp-2 text-xs font-bold leading-snug text-slate-950">
                   {highlightedProduct.name}
                 </p>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-                  <span className="font-mono font-bold tabular-nums text-slate-950">
-                    {formatTRY(getTotalPrice(bestOffer))}
+                  <span className="font-mono font-bold tabular-nums text-emerald-700">
+                    {formatUSD(getTotalPrice(bestOffer))}
                   </span>
                   <span className="text-slate-300" aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-0.5 font-semibold text-blue-600">
-                    <span>Tüm Fiyatlar</span>
+                    <span>Compare {highlightedProduct.offers.length}</span>
                     <ChevronRight className="h-3 w-3" />
                   </span>
                 </div>
               </button>
 
-              {/* ONE-TAP DIRECT PRODUCT LINK */}
               <a
                 href={bestOffer.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-blue-600 active:scale-95"
+                className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl bg-slate-950 px-3.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-blue-600 active:scale-95"
               >
-                <span>Ürüne Git</span>
+                <span>View Deal</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>
@@ -631,7 +639,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 e.stopPropagation();
                 handleTogglePlay();
               }}
-              aria-label={isPlaying ? 'Duraklat' : 'Oynat'}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
               className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/92 text-slate-900 shadow-sm transition-transform active:scale-95"
             >
               {isPlaying ? (
@@ -643,7 +651,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
 
             <div
               role="slider"
-              aria-label="Video zaman çizelgesi"
+              aria-label="Video timeline"
               aria-valuemin={0}
               aria-valuemax={Math.round(duration)}
               aria-valuenow={Math.round(localTime)}

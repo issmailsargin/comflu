@@ -27,7 +27,7 @@ export default async function handler(req: any, res: any) {
     console.error('Serverless /api/visual-search error:', error?.message || error);
     return res.status(500).json({
       success: false,
-      error: 'Ürün şu an analiz edilemedi. Lütfen tekrar deneyin.',
+      error: 'Unable to analyze this image right now. Please try again.',
     });
   }
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ComfluProvider, useComflu } from './store/ComfluContext';
+import { TopHeader } from './components/comflu/TopHeader';
 import { VideoFeedStage } from './components/comflu/VideoFeedStage';
 import { CameraScannerView } from './components/comflu/CameraScannerView';
 import { SimplePostView } from './components/comflu/SimplePostView';
@@ -9,6 +10,8 @@ import { BottomNav } from './components/comflu/BottomNav';
 import { CommentsSheet } from './components/comflu/CommentsSheet';
 import { CreatorProfileSheet } from './components/comflu/CreatorProfileSheet';
 import { ComfluIntroModal } from './components/comflu/ComfluIntroModal';
+import { AboutUsModal } from './components/comflu/AboutUsModal';
+import { WaitlistModal } from './components/comflu/WaitlistModal';
 import { ToastStack } from './components/comflu/ToastStack';
 
 const ComfluAppShell: React.FC = () => {
@@ -16,7 +19,10 @@ const ComfluAppShell: React.FC = () => {
 
   return (
     <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-white text-slate-900">
-      {/* Main Full-Bleed Mobile-First Stage */}
+      {/* Sleek Pure-White Top Navigation Bar */}
+      <TopHeader />
+
+      {/* Main Stage */}
       <main className="relative min-h-0 flex-1 overflow-hidden bg-white">
         {state.activeTab === 'reels' && <VideoFeedStage />}
         {state.activeTab === 'camera' && <CameraScannerView />}
@@ -27,11 +33,13 @@ const ComfluAppShell: React.FC = () => {
       {/* Bottom Tab Navigation Bar */}
       <BottomNav />
 
-      {/* Mobile-First Bottom Sheets, Creator Profile, Intro Guide & Toasts */}
+      {/* Modals, Sheets & Toast Feedback */}
       <ProductBottomSheet />
       <CommentsSheet />
       <CreatorProfileSheet />
       <ComfluIntroModal />
+      <AboutUsModal />
+      <WaitlistModal />
       <ToastStack />
     </div>
   );
