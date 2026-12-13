@@ -18,7 +18,7 @@ const ComfluAppShell: React.FC = () => {
   const { state } = useComflu();
 
   return (
-    <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-white text-slate-900">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden overflow-x-hidden bg-white text-slate-900">
       {/* Sleek Pure-White Top Navigation Bar */}
       <TopHeader />
 

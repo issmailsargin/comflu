@@ -1,12 +1,14 @@
 export type StoreName =
   | 'Amazon'
+  | 'Google Shopping'
   | 'Best Buy'
   | 'Sephora'
   | 'Nike'
   | 'eBay'
   | 'Apple Store'
   | 'Target'
-  | 'Walmart';
+  | 'Walmart'
+  | 'Official Store';
 
 export type CategoryFilter = 'All' | 'Tech' | 'Beauty' | 'Fashion' | 'Home & Living';
 
@@ -139,15 +141,18 @@ export interface PriceAnalysisSummary {
 export interface CameraScanResult {
   id: string;
   name: string;
+  productName?: string;
   brand: string;
   variant?: string;
   category: ReelCategory;
   description: string;
+  worthItSummary?: string;
   observedDetails?: string;
   capturedImageUrl: string;
   confidence: number;
   valueScore: number;
   trustRating: number;
+  bestPrice?: number;
   worthBreakdown: WorthBreakdown;
   priceHistory30d: number[];
   needsVerification?: boolean;
@@ -155,7 +160,8 @@ export interface CameraScanResult {
   offers: StoreOffer[];
   alternatives: BudgetAlternative[];
   priceAnalysis?: PriceAnalysisSummary;
-  detectedVia?: 'vision' | 'barcode' | 'manual' | 'smart-match';
+  detectedVia?: 'vision' | 'barcode' | 'manual' | 'grounded';
+  grounded?: boolean;
   sources?: Array<{ title: string; uri: string }>;
 }
 

@@ -109,6 +109,8 @@ export function buildStoreSearchUrl(store: StoreName, productName: string): stri
   switch (store) {
     case 'Amazon':
       return `https://www.amazon.com/s?k=${q}`;
+    case 'Google Shopping':
+      return `https://www.google.com/search?tbm=shop&q=${q}`;
     case 'Best Buy':
       return `https://www.bestbuy.com/site/searchpage.jsp?st=${q}`;
     case 'Sephora':
@@ -123,6 +125,9 @@ export function buildStoreSearchUrl(store: StoreName, productName: string): stri
       return `https://www.target.com/s?searchTerm=${q}`;
     case 'Walmart':
       return `https://www.walmart.com/search?q=${q}`;
+    case 'Official Store':
+    default:
+      return `https://www.google.com/search?tbm=shop&q=${q}`;
   }
 }
 

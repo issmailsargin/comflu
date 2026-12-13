@@ -21,7 +21,7 @@ export const ComfluIntroModal: React.FC = () => {
     <div className="animate-fade-in fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
       <div className="fixed inset-0" onClick={handleClose} />
 
-      <div className="animate-card-enter relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_28px_80px_rgba(15,23,42,0.22)]">
+      <div className="animate-card-enter relative z-10 flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_28px_80px_rgba(15,23,42,0.22)]">
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-5">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-950 font-display text-base font-bold text-white shadow-sm">
@@ -41,7 +41,7 @@ export const ComfluIntroModal: React.FC = () => {
             type="button"
             onClick={handleClose}
             aria-label="Close guide"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950"
+            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950"
           >
             <X className="h-4 w-4" />
           </button>

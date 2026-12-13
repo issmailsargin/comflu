@@ -8,6 +8,7 @@ import {
   runPriceQueryAnalysis,
   runVisualProductSearch,
 } from './src/server/visualIntelligence.js';
+import scanHandler from './api/scan.js';
 
 dotenv.config();
 
@@ -870,6 +871,11 @@ Context: ${videoTitle || promptContext || 'Product in video'}`;
       latencyMs: elapsed,
     });
   }
+});
+
+// POST /api/scan - Real Gemini 2.5 Flash + Google Search Grounding (shared with Vercel Serverless /api/scan.js)
+app.post('/api/scan', async (req, res) => {
+  return scanHandler(req, res);
 });
 
 // POST /api/visual-search - High-Accuracy Visual Product Recognition + Global USD Price Analysis

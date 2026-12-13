@@ -7,7 +7,7 @@ import {
   generateBudgetAlternatives,
   generateStoreOffersForPrice,
 } from '../../utils/pricing';
-import { scanProductFromImage } from '../../utils/visualScanner';
+import { compressImageToDataUrl, scanProductFromImage } from '../../utils/visualScanner';
 
 const COVERS: Array<{ label: string; category: ReelCategory; url: string }> = [
   { label: 'Tech', category: 'Tech', url: MEDIA_ASSETS.studioHeadphones },
@@ -47,26 +47,9 @@ export const SimplePostView: React.FC = () => {
   const handleAutoDetectFromCover = async () => {
     setIsScanningFrame(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const maxW = 768;
-          const scale = img.width > maxW ? maxW / img.width : 1;
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return reject(new Error('Canvas error'));
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.85));
-        };
-        img.onerror = () => reject(new Error('Image load error'));
-        img.src = coverUrl;
-      });
-
+      const dataUrl = await compressImageToDataUrl(coverUrl, 800, 0.75);
       const outcome = await scanProductFromImage(dataUrl);
-      if (outcome.ok && 'result' in outcome) {
+      if (outcome.ok) {
         const detected = outcome.result;
         setProductName(detected.name);
         if (detected.variant) setVariant(detected.variant);

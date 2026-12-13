@@ -41,7 +41,7 @@ export const CreatorProfileSheet: React.FC = () => {
     <div className="animate-fade-in fixed inset-0 z-[72] flex items-end justify-center bg-slate-950/40 backdrop-blur-sm">
       <div className="fixed inset-0" onClick={() => setActiveCreatorHandle(null)} />
 
-      <div className="animate-sheet-rise relative z-10 flex max-h-[84vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
+      <div className="animate-sheet-rise relative z-10 flex max-h-[84dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200" />
 
         {/* Header */}
@@ -53,13 +53,13 @@ export const CreatorProfileSheet: React.FC = () => {
             type="button"
             onClick={() => setActiveCreatorHandle(null)}
             aria-label="Close creator profile"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
+            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5">
           {/* Creator Identity & Follow Action */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3.5">
@@ -82,7 +82,7 @@ export const CreatorProfileSheet: React.FC = () => {
             <button
               type="button"
               onClick={() => toggleFollowCreator(handle, primaryVideo.creatorName)}
-              className={`flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-all active:scale-95 ${
+              className={`flex h-11 min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold transition-all active:scale-95 ${
                 isFollowing
                   ? 'border border-slate-200 bg-slate-100 text-slate-900 hover:bg-slate-200'
                   : 'bg-slate-950 text-white hover:bg-blue-600'

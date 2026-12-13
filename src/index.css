@@ -15,10 +15,12 @@
   body,
   #root {
     height: 100%;
+    width: 100%;
     background-color: #ffffff;
     color: #0f172a;
     font-family: "Plus Jakarta Sans", system-ui, sans-serif;
     overflow: hidden;
+    overflow-x: hidden;
   }
 }
 

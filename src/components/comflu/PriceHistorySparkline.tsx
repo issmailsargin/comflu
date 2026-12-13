@@ -57,7 +57,7 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-            Worth the Price?
+            Worth the Hype?
           </p>
           <div className="mt-0.5 flex items-baseline gap-1.5">
             <span className="font-mono text-xl font-bold text-slate-950 tabular-nums">

@@ -19,6 +19,7 @@ import {
   Eye,
   TrendingDown,
   Clock,
+  Globe,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import {
@@ -30,17 +31,18 @@ import {
 } from '../../utils/pricing';
 import {
   analyzeProductByQuery,
+  compressImageToDataUrl,
+  compressVideoFrameToDataUrl,
   scanProductFromImage,
 } from '../../utils/visualScanner';
 import { CameraScanResult } from '../../types/commerce';
 import { PriceHistorySparkline } from './PriceHistorySparkline';
 
-const RECENT_SCANS_KEY = 'comflu_recent_scans_en_v4';
+const RECENT_SCANS_KEY = 'comflu_recent_scans_en_v5';
 
 const SCAN_PHASES = [
-  'Reading brand marks & silhouette...',
-  'Verifying exact commercial model...',
-  'Comparing live global retailer prices...',
+  'Identifying product...',
+  'Comparing live retailer prices...',
 ];
 
 interface FocusPoint {
@@ -71,7 +73,7 @@ export const CameraScannerView: React.FC = () => {
   const [hardwareZoomSupported, setHardwareZoomSupported] = useState(false);
 
   // Tap-to-focus reticle position
-  const [focusPoint, setFocusPoint] = useState<FocusPoint>({ x: 50, y: 45, pulseKey: 0 });
+  const [focusPoint, setFocusPoint] = useState<FocusPoint>({ x: 50, y: 44, pulseKey: 0 });
 
   // Scan execution state
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -104,7 +106,7 @@ export const CameraScannerView: React.FC = () => {
     }
     const timer = window.setInterval(() => {
       setScanPhaseIdx((prev) => (prev + 1) % SCAN_PHASES.length);
-    }, 1600);
+    }, 1800);
     return () => window.clearInterval(timer);
   }, [isAnalyzing]);
 
@@ -134,7 +136,7 @@ export const CameraScannerView: React.FC = () => {
       setCameraError(null);
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setCameraError('Live camera is unavailable here. Upload a product photo from Gallery or search by name below.');
+        setCameraError('Use Take Photo or Upload Photo below to scan any product instantly.');
         return;
       }
 
@@ -192,7 +194,7 @@ export const CameraScannerView: React.FC = () => {
         }
       } catch {
         if (!active) return;
-        setCameraError('Camera access is off. Upload a photo from Gallery or type any product name below.');
+        setCameraError('Camera preview is off. Tap Take Photo or Upload Photo below to scan.');
       }
     }
 
@@ -253,7 +255,7 @@ export const CameraScannerView: React.FC = () => {
     const rect = viewfinderRef.current?.getBoundingClientRect();
     if (!rect) return;
     const x = Math.max(14, Math.min(86, ((e.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(16, Math.min(72, ((e.clientY - rect.top) / rect.height) * 100));
+    const y = Math.max(16, Math.min(68, ((e.clientY - rect.top) / rect.height) * 100));
     setFocusPoint((prev) => ({ x, y, pulseKey: prev.pulseKey + 1 }));
   };
 
@@ -269,23 +271,15 @@ export const CameraScannerView: React.FC = () => {
     });
   };
 
-  const identifyImageBase64 = async (
-    dataUrl: string,
-    coords?: { x: number; y: number },
-    hint?: string
-  ) => {
+  const identifyImageBase64 = async (compressedDataUrl: string, hint?: string) => {
     setIsAnalyzing(true);
     setScanError(null);
-    setPreviewSnapshot(dataUrl);
+    setPreviewSnapshot(compressedDataUrl);
     setResultTab('stores');
     setRefineQuery('');
     setVerifiedByUser(false);
 
-    const outcome = await scanProductFromImage(dataUrl, {
-      focusX: coords?.x ?? 50,
-      focusY: coords?.y ?? 45,
-      hint,
-    });
+    const outcome = await scanProductFromImage(compressedDataUrl, { hint });
 
     setIsAnalyzing(false);
 
@@ -294,7 +288,7 @@ export const CameraScannerView: React.FC = () => {
       persistRecentScan(outcome.result);
       const cheapest = getBestOffer(outcome.result.offers);
       pushToast(
-        `AI Match · ${outcome.result.brand}`,
+        `AI Visual Scan · ${outcome.result.brand}`,
         cheapest
           ? `${outcome.result.name} · ${formatUSD(getTotalPrice(cheapest))}`
           : outcome.result.name,
@@ -315,74 +309,22 @@ export const CameraScannerView: React.FC = () => {
     setIsRefining(true);
     setScanError(null);
     try {
-      const updated = await analyzeProductByQuery(
+      const outcome = await analyzeProductByQuery(
         cleaned,
         state.cameraResult?.capturedImageUrl || previewSnapshot || ''
       );
-      setCameraResult(updated);
-      persistRecentScan(updated);
-      setRefineQuery('');
-      setVerifiedByUser(true);
-      pushToast(`AI Price Match · ${updated.brand}`, updated.name, 'emerald');
+      if (outcome.ok && 'result' in outcome) {
+        setCameraResult(outcome.result);
+        persistRecentScan(outcome.result);
+        setRefineQuery('');
+        setVerifiedByUser(true);
+        pushToast(`Verified Best Deal · ${outcome.result.brand}`, outcome.result.name, 'emerald');
+      } else if ('error' in outcome) {
+        setScanError(outcome.error);
+      }
     } finally {
       setIsRefining(false);
     }
-  };
-
-  const grabCanvasFromVideo = (
-    videoEl: HTMLVideoElement
-  ): { dataUrl: string; avgLuma: number } | null => {
-    const vw = videoEl.videoWidth || 0;
-    const vh = videoEl.videoHeight || 0;
-    if (vw === 0 || vh === 0) return null;
-
-    const canvas = document.createElement('canvas');
-    const maxDim = 896;
-
-    const useDigitalCrop = zoomLevel === 2 && !hardwareZoomSupported;
-    const cropFactor = useDigitalCrop ? 0.62 : 1;
-    const srcW = vw * cropFactor;
-    const srcH = vh * cropFactor;
-    const srcX = (vw - srcW) / 2;
-    const srcY = (vh - srcH) / 2;
-
-    const longest = Math.max(srcW, srcH);
-    const scale = longest > maxDim ? maxDim / longest : 1;
-    canvas.width = Math.max(1, Math.round(srcW * scale));
-    canvas.height = Math.max(1, Math.round(srcH * scale));
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    ctx.save();
-    if (facingMode === 'user') {
-      ctx.translate(canvas.width, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(videoEl, srcX, srcY, srcW, srcH, 0, 0, canvas.width, canvas.height);
-    ctx.restore();
-
-    let avgLuma = 128;
-    try {
-      const sampleW = Math.min(64, canvas.width);
-      const sampleH = Math.min(64, canvas.height);
-      const sx = Math.floor((canvas.width - sampleW) / 2);
-      const sy = Math.floor((canvas.height - sampleH) / 2);
-      const pixels = ctx.getImageData(sx, sy, sampleW, sampleH).data;
-      let sum = 0;
-      const count = pixels.length / 4;
-      for (let i = 0; i < pixels.length; i += 4) {
-        sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
-      }
-      avgLuma = count > 0 ? sum / count : 128;
-    } catch {
-      avgLuma = 128;
-    }
-
-    return {
-      dataUrl: canvas.toDataURL('image/jpeg', 0.82),
-      avgLuma,
-    };
   };
 
   const handleCaptureFrame = async () => {
@@ -401,52 +343,47 @@ export const CameraScannerView: React.FC = () => {
     setShutterFlash(true);
     window.setTimeout(() => setShutterFlash(false), 160);
 
-    let capture = grabCanvasFromVideo(videoEl);
+    const useDigitalZoom = zoomLevel === 2 && !hardwareZoomSupported;
+    let capture = compressVideoFrameToDataUrl(videoEl, {
+      mirror: facingMode === 'user',
+      digitalZoom: useDigitalZoom,
+      maxDimension: 800,
+      quality: 0.75,
+    });
+
     if (!capture || capture.avgLuma < 4) {
       await new Promise((r) => window.setTimeout(r, 240));
-      capture = grabCanvasFromVideo(videoEl);
+      capture = compressVideoFrameToDataUrl(videoEl, {
+        mirror: facingMode === 'user',
+        digitalZoom: useDigitalZoom,
+        maxDimension: 800,
+        quality: 0.75,
+      });
     }
 
     if (!capture) {
-      setScanError('Camera feed is still warming up. Wait a moment and retry, or upload from Gallery.');
+      setScanError('Camera feed is still warming up. Tap Try Again or use Take Photo below.');
       return;
     }
 
-    identifyImageBase64(capture.dataUrl, { x: focusPoint.x, y: focusPoint.y });
+    identifyImageBase64(capture.dataUrl);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rawDataUrl = String(reader.result || '');
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxDim = 896;
-        const longest = Math.max(img.width, img.height);
-        const scale = longest > maxDim ? maxDim / longest : 1;
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        identifyImageBase64(canvas.toDataURL('image/jpeg', 0.82), undefined, file.name);
-      };
-      img.onerror = () => {
-        if (rawDataUrl.startsWith('data:image/')) {
-          identifyImageBase64(rawDataUrl, undefined, file.name);
-        } else {
-          setScanError('Unable to read that image format. Please choose a JPG or PNG photo.');
-        }
-      };
-      img.src = rawDataUrl;
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file) return;
+
+    try {
+      const compressed = await compressImageToDataUrl(file, 800, 0.75);
+      await identifyImageBase64(compressed);
+    } catch (err) {
+      setScanError(
+        err instanceof Error
+          ? err.message
+          : 'Could not read that photo. Please try a JPG or PNG image.'
+      );
+    }
   };
 
   const handleResetScan = () => {
@@ -454,7 +391,7 @@ export const CameraScannerView: React.FC = () => {
     setPreviewSnapshot(null);
     setScanError(null);
     setVerifiedByUser(false);
-    setFocusPoint({ x: 50, y: 45, pulseKey: Date.now() });
+    setFocusPoint({ x: 50, y: 44, pulseKey: Date.now() });
     if (videoRef.current && streamRef.current) {
       if (videoRef.current.srcObject !== streamRef.current) {
         videoRef.current.srcObject = streamRef.current;
@@ -468,11 +405,10 @@ export const CameraScannerView: React.FC = () => {
   const bestOffer = result ? getBestOffer(result.offers) : null;
   const maxSavings = result ? getMaxSavings(result.offers) : 0;
   const primaryInBag = result ? isInBag(result.id) : false;
-
   const digitalZoomActive = zoomLevel === 2 && !hardwareZoomSupported;
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center bg-[#F8FAFC] sm:py-3">
+    <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#F8FAFC] sm:py-3">
       {/* Pure-White Elevated Optical Scanner Frame */}
       <div
         className={`relative flex h-full w-full max-w-[432px] flex-col overflow-hidden bg-slate-900 transition-shadow duration-300 sm:aspect-[9/16] sm:w-auto sm:rounded-[30px] sm:border ${
@@ -502,7 +438,7 @@ export const CameraScannerView: React.FC = () => {
           {previewSnapshot && (isAnalyzing || result || scanError) && (
             <img
               src={previewSnapshot}
-              alt="Scanned product frame"
+              alt="Scanned product preview"
               referrerPolicy="no-referrer"
               className="absolute inset-0 z-[2] h-full w-full object-cover"
             />
@@ -520,11 +456,11 @@ export const CameraScannerView: React.FC = () => {
 
           {/* Contrast Scrims */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-28 bg-gradient-to-b from-slate-950/60 via-slate-950/20 to-transparent" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-56 bg-gradient-to-t from-slate-950/80 via-slate-950/38 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-64 bg-gradient-to-t from-slate-950/88 via-slate-950/45 to-transparent" />
 
           {/* Cobalt Optical Sweep Beam while Analyzing */}
           {isAnalyzing && (
-            <div className="pointer-events-none absolute inset-0 z-[12] overflow-hidden bg-slate-950/25">
+            <div className="pointer-events-none absolute inset-0 z-[12] overflow-hidden bg-slate-950/30">
               <div className="animate-scan-beam h-24 w-full border-b-2 border-blue-400 bg-gradient-to-b from-transparent via-blue-500/35 to-transparent shadow-[0_8px_28px_rgba(37,99,235,0.55)]" />
             </div>
           )}
@@ -534,16 +470,16 @@ export const CameraScannerView: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
             className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2.5 px-4 pt-4"
           >
-            <div className="min-w-0 rounded-2xl border border-white/80 bg-white/92 px-3.5 py-1.5 shadow-md backdrop-blur-md">
+            <div className="min-w-0 rounded-2xl border border-white/80 bg-white/94 px-3.5 py-1.5 shadow-md backdrop-blur-md">
               <h1 className="font-display text-xs font-bold tracking-tight text-slate-950">
-                AI Visual Scanner
+                AI Visual Scan
               </h1>
               <p className="text-[10px] font-medium text-slate-500">
                 {torchOn
                   ? hardwareTorchSupported
                     ? 'Flashlight on · Center the product'
                     : 'Fill light on · Center the product'
-                  : 'Frame any product or upload a photo'}
+                  : 'Real AI recognition · Live US retailer prices'}
               </p>
             </div>
 
@@ -554,7 +490,7 @@ export const CameraScannerView: React.FC = () => {
                   onClick={handleToggleFlashlight}
                   aria-label={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
                   aria-pressed={torchOn}
-                  className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 active:scale-95 ${
+                  className={`flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 active:scale-95 ${
                     torchOn
                       ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.55)]'
                       : 'border-white/85 bg-white/92 text-slate-800 hover:bg-white'
@@ -574,7 +510,7 @@ export const CameraScannerView: React.FC = () => {
                       setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
                     }
                     aria-label="Flip camera"
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 hover:bg-white active:scale-95"
+                    className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 hover:bg-white active:scale-95"
                   >
                     <RefreshCw className="h-[18px] w-[18px]" />
                   </button>
@@ -592,7 +528,7 @@ export const CameraScannerView: React.FC = () => {
                 className="absolute -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-300 ease-out"
               >
                 <div
-                  className={`relative flex h-48 w-48 items-center justify-center ${
+                  className={`relative flex h-44 w-44 items-center justify-center sm:h-48 sm:w-48 ${
                     !isAnalyzing ? 'animate-reticle-breathe' : ''
                   }`}
                 >
@@ -650,16 +586,16 @@ export const CameraScannerView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Multi-Phase Status OR Instant Search Box */}
-              <div className="absolute inset-x-4 bottom-36 flex flex-col items-center gap-2.5">
+              {/* Live Scanning Progress OR Honest Error State OR Manual Search */}
+              <div className="absolute inset-x-4 bottom-40 flex flex-col items-center gap-2.5">
                 {isAnalyzing && (
-                  <div className="animate-card-enter flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-white/96 px-4 py-2.5 text-xs font-semibold text-slate-900 shadow-2xl backdrop-blur-xl">
-                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+                  <div className="animate-card-enter flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-white/96 px-4 py-3 text-xs font-semibold text-slate-900 shadow-2xl backdrop-blur-xl">
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
                     <span>{SCAN_PHASES[scanPhaseIdx]}</span>
                   </div>
                 )}
 
-                {cameraError && !isAnalyzing && !previewSnapshot && (
+                {cameraError && !isAnalyzing && !previewSnapshot && !scanError && (
                   <div className="animate-card-enter pointer-events-auto w-full max-w-xs space-y-2.5 rounded-2xl border border-white/85 bg-white/95 p-3.5 text-center shadow-xl backdrop-blur-xl">
                     <p className="text-xs leading-relaxed text-slate-700">{cameraError}</p>
                     <form onSubmit={handleRefineProduct} className="flex items-center gap-1.5">
@@ -667,13 +603,13 @@ export const CameraScannerView: React.FC = () => {
                         type="text"
                         value={refineQuery}
                         onChange={(e) => setRefineQuery(e.target.value)}
-                        placeholder="Type product name or barcode..."
-                        className="h-9 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+                        placeholder="Or type a product name..."
+                        className="h-11 min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
                       />
                       <button
                         type="submit"
                         disabled={!refineQuery.trim() || isRefining}
-                        className="h-9 rounded-xl bg-slate-950 px-3 text-xs font-semibold text-white transition-all hover:bg-blue-600 disabled:opacity-40"
+                        className="h-11 min-h-[44px] rounded-xl bg-slate-950 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-600 disabled:opacity-40"
                       >
                         {isRefining ? '...' : 'Compare'}
                       </button>
@@ -685,62 +621,62 @@ export const CameraScannerView: React.FC = () => {
                   <div className="animate-card-enter pointer-events-auto w-full max-w-xs space-y-3 rounded-2xl border border-rose-200 bg-white/96 p-4 shadow-2xl backdrop-blur-xl">
                     <div className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-800">
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
-                      <p>{scanError}</p>
+                      <div>
+                        <p className="font-bold text-slate-950">Scan Could Not Complete</p>
+                        <p className="mt-0.5 text-slate-600">{scanError}</p>
+                      </div>
                     </div>
-                    <form onSubmit={handleRefineProduct} className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={refineQuery}
-                        onChange={(e) => setRefineQuery(e.target.value)}
-                        placeholder="Or type the exact product name..."
-                        className="h-9 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!refineQuery.trim() || isRefining}
-                        className="h-9 shrink-0 rounded-xl bg-slate-950 px-3 text-xs font-semibold text-white transition-all hover:bg-blue-600 disabled:opacity-40"
-                      >
-                        {isRefining ? '...' : 'Find'}
-                      </button>
-                    </form>
+
                     <div className="flex items-center gap-2">
                       {previewSnapshot && (
                         <button
                           type="button"
-                          onClick={() =>
-                            identifyImageBase64(previewSnapshot, {
-                              x: focusPoint.x,
-                              y: focusPoint.y,
-                            })
-                          }
-                          className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-xs font-semibold text-white transition-all hover:bg-blue-700 active:scale-95"
+                          onClick={() => identifyImageBase64(previewSnapshot)}
+                          className="flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-950 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
-                          <span>Retry Scan</span>
+                          <span>Try Again</span>
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={handleResetScan}
-                        className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                        className="flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100 active:scale-95"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>New Photo</span>
                       </button>
                     </div>
+
+                    <form onSubmit={handleRefineProduct} className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={refineQuery}
+                        onChange={(e) => setRefineQuery(e.target.value)}
+                        placeholder="Or search product name..."
+                        className="h-11 min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!refineQuery.trim() || isRefining}
+                        className="h-11 min-h-[44px] shrink-0 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-700 disabled:opacity-40"
+                      >
+                        {isRefining ? '...' : 'Search'}
+                      </button>
+                    </form>
                   </div>
                 )}
               </div>
             </div>
           )}
 
-          {/* Ergonomic Bottom Shutter Dock */}
+          {/* Mobile-First Bottom Capture Dock */}
           {!result && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3.5 px-5 pb-5 pt-2"
+              className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3 px-4 pb-4 pt-2"
             >
-              {/* Recent Scans Strip + 1x/2x Zoom */}
+              {/* Recent Scans + 1x/2x Zoom + Live Shutter */}
               <div className="flex w-full items-center justify-between gap-2">
                 <div className="flex min-w-[76px] items-center gap-1.5">
                   {recentScans.length > 0 && !isAnalyzing && (
@@ -755,7 +691,7 @@ export const CameraScannerView: React.FC = () => {
                             setResultTab('stores');
                           }}
                           title={item.name}
-                          className="h-9 w-9 overflow-hidden rounded-xl border-2 border-white/90 bg-white shadow-md transition-transform hover:scale-105 active:scale-95"
+                          className="h-10 w-10 overflow-hidden rounded-xl border-2 border-white/90 bg-white shadow-md transition-transform hover:scale-105 active:scale-95"
                         >
                           <img
                             src={item.capturedImageUrl}
@@ -770,99 +706,75 @@ export const CameraScannerView: React.FC = () => {
                 </div>
 
                 {cameraReady && !isAnalyzing && (
-                  <div className="flex items-center gap-1 rounded-full bg-white/92 p-1 shadow-md backdrop-blur-md">
-                    {([1, 2] as const).map((z) => (
-                      <button
-                        key={z}
-                        type="button"
-                        onClick={() => handleSetZoom(z)}
-                        className={`h-7 min-w-[34px] rounded-full px-2 font-mono text-[11px] font-bold tabular-nums transition-all ${
-                          zoomLevel === z
-                            ? 'bg-slate-950 text-white'
-                            : 'text-slate-600 hover:text-slate-950'
-                        }`}
-                      >
-                        {z}×
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="min-w-[76px]" />
-              </div>
-
-              {/* Upload Photo | Shutter | Flashlight */}
-              <div className="grid w-full grid-cols-3 items-center">
-                <div className="flex justify-start">
-                  <label className="flex h-12 min-w-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/90 bg-white/95 px-4 text-xs font-semibold text-slate-900 shadow-lg backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-95">
-                    <ImageIcon className="h-4 w-4 text-blue-600" />
-                    <span className="whitespace-nowrap">Upload</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleFileUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex justify-center">
                   <button
                     type="button"
                     onClick={handleCaptureFrame}
-                    disabled={!cameraReady || isAnalyzing}
-                    aria-label="Scan product now"
-                    className="group relative flex h-[76px] w-[76px] items-center justify-center rounded-full border-[3px] border-white bg-white/20 p-1.5 shadow-[0_12px_36px_rgba(15,23,42,0.35)] backdrop-blur-sm transition-transform duration-200 hover:scale-105 active:scale-95 disabled:opacity-45"
+                    disabled={isAnalyzing}
+                    aria-label="Capture live camera frame"
+                    className="group relative flex h-[68px] w-[68px] items-center justify-center rounded-full border-[3px] border-white bg-white/20 p-1.5 shadow-[0_12px_36px_rgba(15,23,42,0.35)] backdrop-blur-sm transition-transform duration-200 hover:scale-105 active:scale-95 disabled:opacity-45"
                   >
-                    <span
-                      className={`flex h-full w-full items-center justify-center rounded-full transition-colors ${
-                        isAnalyzing
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-white text-slate-950 group-hover:bg-blue-600 group-hover:text-white'
-                      }`}
-                    >
+                    <span className="flex h-full w-full items-center justify-center rounded-full bg-white text-slate-950 transition-colors group-hover:bg-blue-600 group-hover:text-white">
                       <Camera className="h-6 w-6" />
                     </span>
                   </button>
-                </div>
+                )}
 
-                <div className="flex justify-end">
-                  {previewSnapshot && !isAnalyzing ? (
-                    <button
-                      type="button"
-                      onClick={handleResetScan}
-                      className="flex h-12 items-center gap-1.5 rounded-2xl border border-white/90 bg-white/95 px-4 text-xs font-semibold text-slate-900 shadow-lg backdrop-blur-md transition-all hover:bg-white active:scale-95"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Reset</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleToggleFlashlight}
-                      className={`flex h-12 items-center gap-1.5 rounded-2xl border px-3.5 text-xs font-semibold shadow-lg backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 active:scale-95 ${
-                        torchOn
-                          ? 'border-amber-300 bg-amber-400 text-slate-950'
-                          : 'border-white/90 bg-white/95 text-slate-800 hover:bg-white'
-                      }`}
-                    >
-                      {torchOn ? (
-                        <Flashlight className="h-4 w-4" />
-                      ) : (
-                        <FlashlightOff className="h-4 w-4 text-slate-500" />
-                      )}
-                      <span className="whitespace-nowrap">{torchOn ? 'Light On' : 'Light'}</span>
-                    </button>
+                <div className="flex min-w-[76px] justify-end">
+                  {cameraReady && !isAnalyzing && (
+                    <div className="flex items-center gap-1 rounded-full bg-white/92 p-1 shadow-md backdrop-blur-md">
+                      {([1, 2] as const).map((z) => (
+                        <button
+                          key={z}
+                          type="button"
+                          onClick={() => handleSetZoom(z)}
+                          className={`h-8 min-w-[34px] rounded-full px-2 font-mono text-[11px] font-bold tabular-nums transition-all ${
+                            zoomLevel === z
+                              ? 'bg-slate-950 text-white'
+                              : 'text-slate-600 hover:text-slate-950'
+                          }`}
+                        >
+                          {z}×
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
+              </div>
+
+              {/* Primary Two-Button Action Row: Take Photo (native camera) + Upload Photo (gallery) */}
+              <div className="grid w-full grid-cols-2 gap-2.5">
+                <label className="flex h-12 min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-slate-950 px-3 text-xs font-semibold text-white shadow-lg transition-all duration-200 hover:bg-blue-600 active:scale-95">
+                  <Camera className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">Take Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleFileInput}
+                    disabled={isAnalyzing}
+                    className="hidden"
+                  />
+                </label>
+
+                <label className="flex h-12 min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/90 bg-white/95 px-3 text-xs font-semibold text-slate-950 shadow-lg backdrop-blur-md transition-all duration-200 hover:bg-white active:scale-95">
+                  <ImageIcon className="h-4 w-4 shrink-0 text-blue-600" />
+                  <span className="whitespace-nowrap">Upload Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileInput}
+                    disabled={isAnalyzing}
+                    className="hidden"
+                  />
+                </label>
               </div>
             </div>
           )}
         </div>
 
-        {/* Pure-White Slide-Up AI Price Match Sheet */}
+        {/* Pure-White Slide-Up Verified Best Deal Sheet */}
         {result && bestOffer && (
-          <div className="animate-sheet-rise absolute inset-x-0 bottom-0 z-30 flex max-h-[88%] flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-22px_65px_rgba(15,23,42,0.2)]">
+          <div className="animate-sheet-rise absolute inset-x-0 bottom-0 z-30 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-22px_65px_rgba(15,23,42,0.2)]">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200" />
 
             {/* Header */}
@@ -871,12 +783,14 @@ export const CameraScannerView: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-500">
                   <span className="text-blue-600">{result.brand}</span>
                   <span aria-hidden="true">·</span>
+                  <span>{result.category}</span>
+                  <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums text-emerald-600">
-                    {result.confidence.toFixed(1)}% match
+                    {Math.round(result.confidence)}% match
                   </span>
                 </div>
                 <h2 className="mt-0.5 line-clamp-2 font-display text-base font-bold leading-snug text-slate-950">
-                  {result.name}
+                  {result.productName || result.name}
                 </h2>
                 {result.variant && (
                   <p className="mt-0.5 text-[11px] font-medium text-slate-500">
@@ -885,14 +799,17 @@ export const CameraScannerView: React.FC = () => {
                 )}
                 <p className="mt-1 flex items-center gap-1 text-[10px] font-medium text-slate-400">
                   <Clock className="h-3 w-3 shrink-0" />
-                  <span>Updated: {formatUpdatedTimestamp(result.priceUpdatedAt)}</span>
+                  <span>
+                    {result.grounded ? 'Live Google Search pricing · ' : 'AI Verified · '}
+                    Updated {formatUpdatedTimestamp(result.priceUpdatedAt)}
+                  </span>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleResetScan}
                 aria-label="Close and scan another item"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -901,16 +818,16 @@ export const CameraScannerView: React.FC = () => {
             {/* Scrollable Body */}
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {/* Low-Confidence Verification Prompt */}
-              {(result.needsVerification || result.confidence < 86) && !verifiedByUser && (
+              {(result.needsVerification || result.confidence < 84) && !verifiedByUser && (
                 <div className="animate-card-enter rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5">
                   <div className="flex items-start gap-2 text-xs text-amber-950">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                     <div className="min-w-0 flex-1">
                       <p className="font-bold">
-                        Matched at {result.confidence.toFixed(1)}% confidence — is this the right item?
+                        Matched at {Math.round(result.confidence)}% confidence — is this the right item?
                       </p>
                       <p className="mt-0.5 text-[11px] text-amber-900/80">
-                        Confirm this match or enter the exact model name below to refine pricing.
+                        Confirm this match or enter the exact model name below for live pricing.
                       </p>
                     </div>
                   </div>
@@ -921,7 +838,7 @@ export const CameraScannerView: React.FC = () => {
                         setVerifiedByUser(true);
                         pushToast('Match Confirmed', result.name, 'emerald');
                       }}
-                      className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-950 text-xs font-semibold text-white transition-all hover:bg-emerald-600 active:scale-95"
+                      className="flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-950 text-xs font-semibold text-white transition-all hover:bg-emerald-600 active:scale-95"
                     >
                       <Check className="h-3.5 w-3.5" />
                       <span>Yes, Correct</span>
@@ -935,7 +852,7 @@ export const CameraScannerView: React.FC = () => {
                           refineInputRef.current?.select();
                         }, 40);
                       }}
-                      className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-white text-xs font-semibold text-amber-950 transition-all hover:bg-amber-100 active:scale-95"
+                      className="flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-white text-xs font-semibold text-amber-950 transition-all hover:bg-amber-100 active:scale-95"
                     >
                       <span>Refine Match</span>
                     </button>
@@ -954,20 +871,20 @@ export const CameraScannerView: React.FC = () => {
                 </div>
               )}
 
-              {/* Verified Best Price Box */}
+              {/* Verified Best Deal Box */}
               <div className="animate-card-enter stagger-1 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
                         <ShieldCheck className="h-3 w-3 shrink-0" />
                         Best Price
                       </span>
                       <span className="truncate text-[11px] font-semibold text-slate-700">
-                        {bestOffer.store}
+                        Verified Best Deal · {bestOffer.store}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-baseline gap-2">
+                    <div className="mt-1.5 flex items-baseline gap-2">
                       <span className="font-mono text-2xl font-bold tabular-nums text-slate-950">
                         {formatUSD(getTotalPrice(bestOffer))}
                       </span>
@@ -993,7 +910,7 @@ export const CameraScannerView: React.FC = () => {
                       href={bestOffer.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-600 active:scale-95"
+                      className="flex h-11 min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-600 active:scale-95"
                     >
                       <span>View Deal</span>
                       <ExternalLink className="h-3.5 w-3.5" />
@@ -1015,7 +932,7 @@ export const CameraScannerView: React.FC = () => {
                           priceUpdatedAt: result.priceUpdatedAt,
                         })
                       }
-                      className={`flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-[11px] font-semibold transition-all active:scale-95 ${
+                      className={`flex h-10 min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-[11px] font-semibold transition-all active:scale-95 ${
                         primaryInBag
                           ? 'border-emerald-300 bg-emerald-100 text-emerald-800'
                           : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
@@ -1036,37 +953,43 @@ export const CameraScannerView: React.FC = () => {
                   </div>
                 </div>
 
-                {result.priceAnalysis && (
+                {/* Worth the Hype? 1-Sentence Summary */}
+                {(result.worthItSummary || result.priceAnalysis?.verdict) && (
                   <div className="mt-3 space-y-2 border-t border-emerald-200/70 pt-3">
                     <div className="flex items-start gap-1.5 text-[11px] text-slate-700">
                       <TrendingDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>{result.priceAnalysis.verdict}</span>
+                      <span>
+                        <strong className="font-semibold text-slate-900">Worth the Hype?</strong>{' '}
+                        {result.worthItSummary || result.priceAnalysis?.verdict}
+                      </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <a
-                        href={result.priceAnalysis.googleShoppingUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white text-[11px] font-bold text-slate-900 transition-all hover:border-blue-400 hover:text-blue-700 active:scale-95"
-                      >
-                        <span>Google Shopping</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                      <a
-                        href={result.priceAnalysis.amazonUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white text-[11px] font-bold text-slate-900 transition-all hover:border-blue-400 hover:text-blue-700 active:scale-95"
-                      >
-                        <span>Amazon Live</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </div>
+                    {result.priceAnalysis && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <a
+                          href={result.priceAnalysis.googleShoppingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white text-[11px] font-bold text-slate-900 transition-all hover:border-blue-400 hover:text-blue-700 active:scale-95"
+                        >
+                          <span>Google Shopping</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                        <a
+                          href={result.priceAnalysis.amazonUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white text-[11px] font-bold text-slate-900 transition-all hover:border-blue-400 hover:text-blue-700 active:scale-95"
+                        >
+                          <span>Amazon Live</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* Worth the Price? & 30-Day Price History */}
+              {/* Worth the Hype? Score & 30-Day Price History */}
               <PriceHistorySparkline
                 valueScore={result.valueScore ?? 8.8}
                 trustRating={result.trustRating ?? 94}
@@ -1101,13 +1024,13 @@ export const CameraScannerView: React.FC = () => {
                     onChange={(e) => setRefineQuery(e.target.value)}
                     placeholder="Search exact model or barcode..."
                     aria-label="Refine product model or barcode"
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-blue-500 focus:bg-white"
+                    className="h-11 min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-blue-500 focus:bg-white"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={!refineQuery.trim() || isRefining}
-                  className="h-10 shrink-0 rounded-xl bg-slate-950 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95 disabled:opacity-40"
+                  className="h-11 min-h-[44px] shrink-0 rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95 disabled:opacity-40"
                 >
                   {isRefining ? '...' : 'Compare'}
                 </button>
@@ -1118,7 +1041,7 @@ export const CameraScannerView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setResultTab('stores')}
-                  className={`h-9 rounded-lg text-xs font-semibold transition-all ${
+                  className={`h-10 min-h-[40px] rounded-lg text-xs font-semibold transition-all ${
                     resultTab === 'stores'
                       ? 'bg-white text-slate-950 shadow-sm'
                       : 'text-slate-500 hover:text-slate-800'
@@ -1129,7 +1052,7 @@ export const CameraScannerView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setResultTab('dupes')}
-                  className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  className={`flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all ${
                     resultTab === 'dupes'
                       ? 'bg-white text-blue-600 shadow-sm'
                       : 'text-slate-500 hover:text-slate-800'
@@ -1140,7 +1063,7 @@ export const CameraScannerView: React.FC = () => {
                 </button>
               </div>
 
-              {/* Tab 1: Retailers */}
+              {/* Tab 1: Retailers (sorted lowest → highest) */}
               {resultTab === 'stores' && (
                 <div className="space-y-2 pb-1">
                   {result.offers.map((offer, index) => {
@@ -1163,23 +1086,23 @@ export const CameraScannerView: React.FC = () => {
                         }`}
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-display text-sm font-bold text-slate-950">
                               {offer.store}
                             </span>
                             {isCheapest && (
-                              <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                              <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                                 Best Price
                               </span>
                             )}
                           </div>
                           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                            <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
                             <span className="font-mono tabular-nums">
                               {offer.rating.toFixed(1)}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <Truck className="h-3 w-3" />
+                            <Truck className="h-3 w-3 shrink-0" />
                             <span className="truncate">{offer.deliveryEstimate}</span>
                           </div>
                         </div>
@@ -1199,7 +1122,7 @@ export const CameraScannerView: React.FC = () => {
                             href={offer.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className={`flex h-9 items-center gap-1 whitespace-nowrap rounded-xl px-3 text-xs font-semibold transition-all active:scale-95 ${
+                            className={`flex h-10 min-h-[40px] items-center gap-1 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-all active:scale-95 ${
                               isCheapest
                                 ? 'bg-slate-950 text-white hover:bg-blue-600'
                                 : 'border border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-300 hover:bg-slate-100'
@@ -1218,97 +1141,127 @@ export const CameraScannerView: React.FC = () => {
               {/* Tab 2: Budget Alternatives */}
               {resultTab === 'dupes' && (
                 <div className="space-y-2.5 pb-1">
-                  {result.alternatives.map((alt, idx) => {
-                    const bestPrice = getTotalPrice(bestOffer);
-                    const pctOff =
-                      bestPrice > alt.price
-                        ? Math.round(((bestPrice - alt.price) / bestPrice) * 100)
-                        : 0;
-                    const altSaved = isInBag(alt.id);
-                    const staggerClass =
-                      idx === 0 ? 'stagger-1' : idx === 1 ? 'stagger-2' : 'stagger-3';
+                  {result.alternatives.length === 0 ? (
+                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
+                      No lower-priced alternatives listed for this item yet.
+                    </div>
+                  ) : (
+                    result.alternatives.map((alt, idx) => {
+                      const bestTotal = getTotalPrice(bestOffer);
+                      const pctOff =
+                        bestTotal > alt.price
+                          ? Math.round(((bestTotal - alt.price) / bestTotal) * 100)
+                          : 0;
+                      const altSaved = isInBag(alt.id);
+                      const staggerClass =
+                        idx === 0 ? 'stagger-1' : idx === 1 ? 'stagger-2' : 'stagger-3';
 
-                    return (
-                      <div
-                        key={alt.id}
-                        className={`animate-card-enter ${staggerClass} rounded-2xl border border-blue-100 bg-blue-50/40 p-3.5 transition-all hover:border-blue-200`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                              <span className="font-semibold text-slate-800">{alt.brand}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>{alt.store}</span>
-                              {pctOff >= 5 && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono font-bold text-blue-600">
-                                    {pctOff}% less
-                                  </span>
-                                </>
-                              )}
+                      return (
+                        <div
+                          key={alt.id}
+                          className={`animate-card-enter ${staggerClass} rounded-2xl border border-blue-100 bg-blue-50/40 p-3.5 transition-all hover:border-blue-200`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                                <span className="font-semibold text-slate-800">{alt.brand}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{alt.store}</span>
+                                {pctOff >= 5 && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono font-bold text-blue-600">
+                                      {pctOff}% less
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <h3 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-slate-950">
+                                {alt.name}
+                              </h3>
+                              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                                {alt.reason}
+                              </p>
                             </div>
-                            <h3 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-slate-950">
-                              {alt.name}
-                            </h3>
-                            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                              {alt.reason}
-                            </p>
+
+                            <span className="shrink-0 font-mono text-base font-bold tabular-nums text-blue-700">
+                              {formatUSD(alt.price)}
+                            </span>
                           </div>
 
-                          <span className="shrink-0 font-mono text-base font-bold tabular-nums text-blue-700">
-                            {formatUSD(alt.price)}
-                          </span>
+                          <div className="mt-3 flex items-center justify-end gap-2 border-t border-blue-100/80 pt-2.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                addCustomItemToBag({
+                                  productId: alt.id,
+                                  productName: alt.name,
+                                  brand: alt.brand,
+                                  imageUrl: result.capturedImageUrl,
+                                  store: alt.store,
+                                  price: alt.price,
+                                  shippingCost: 0,
+                                  deliveryEstimate: '2-4 Business Days',
+                                  url: alt.url,
+                                })
+                              }
+                              className={`flex h-10 min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
+                                altSaved
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <ShoppingBag className="h-3.5 w-3.5" />
+                              <span>{altSaved ? 'Saved' : 'Save to Bag'}</span>
+                            </button>
+                            <a
+                              href={alt.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex h-10 min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
+                            >
+                              <span>View on {alt.store}</span>
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          </div>
                         </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
 
-                        <div className="mt-3 flex items-center justify-end gap-2 border-t border-blue-100/80 pt-2.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              addCustomItemToBag({
-                                productId: alt.id,
-                                productName: alt.name,
-                                brand: alt.brand,
-                                imageUrl: result.capturedImageUrl,
-                                store: alt.store,
-                                price: alt.price,
-                                shippingCost: 0,
-                                deliveryEstimate: '2-Day Shipping',
-                                url: alt.url,
-                              })
-                            }
-                            className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
-                              altSaved
-                                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                            }`}
-                          >
-                            <ShoppingBag className="h-3.5 w-3.5" />
-                            <span>{altSaved ? 'Saved' : 'Save to Bag'}</span>
-                          </button>
-                          <a
-                            href={alt.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
-                          >
-                            <span>View on {alt.store}</span>
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        </div>
-                      </div>
-                    );
-                  })}
+              {/* Google Search Grounding Sources (when available) */}
+              {result.sources && result.sources.length > 0 && (
+                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3">
+                  <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                    <Globe className="h-3 w-3 text-blue-600" />
+                    <span>Live Web Price Sources</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.sources.map((src) => (
+                      <a
+                        key={src.uri}
+                        href={src.uri}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex max-w-full items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-blue-400 hover:text-blue-700"
+                      >
+                        <span className="max-w-[160px] truncate">{src.title}</span>
+                        <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Pinned Bottom Action Bar */}
-            <div className="border-t border-slate-100 bg-white px-5 py-3">
+            {/* Pinned Bottom Action Bar with Safe Area */}
+            <div className="border-t border-slate-100 bg-white px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
               <button
                 type="button"
                 onClick={handleResetScan}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900 transition-all hover:bg-slate-100 active:scale-[0.99]"
+                className="flex h-11 min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900 transition-all hover:bg-slate-100 active:scale-[0.99]"
               >
                 <Camera className="h-4 w-4 text-blue-600" />
                 <span>Scan Another Product</span>

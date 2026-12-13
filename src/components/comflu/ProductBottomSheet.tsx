@@ -56,14 +56,14 @@ export const ProductBottomSheet: React.FC = () => {
     <div className="animate-fade-in fixed inset-0 z-[65] flex items-end justify-center bg-slate-950/40 backdrop-blur-sm">
       <div className="fixed inset-0" onClick={() => setDetailsSheetOpen(false)} />
 
-      <div className="animate-sheet-rise relative z-10 flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
+      <div className="animate-sheet-rise relative z-10 flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200" />
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <div className="min-w-0">
             <h2 className="font-display text-sm font-bold text-slate-950">
-              AI Price Match &amp; Retailers
+              Verified Best Deal &amp; Retailers
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
               <Clock className="h-3 w-3 shrink-0 text-slate-400" />
@@ -74,13 +74,13 @@ export const ProductBottomSheet: React.FC = () => {
             type="button"
             onClick={() => setDetailsSheetOpen(false)}
             aria-label="Close product panel"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4">
           {activeVideo.taggedProducts.length > 1 && (
             <div className="grid grid-cols-3 gap-2">
               {activeVideo.taggedProducts.map((item) => {
@@ -181,7 +181,7 @@ export const ProductBottomSheet: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => addProductToBag(selectedProduct, bestOffer, activeVideo.id)}
-                      className={`flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
+                      className={`flex h-11 min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
                         inBag
                           ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                           : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
@@ -194,7 +194,7 @@ export const ProductBottomSheet: React.FC = () => {
                       href={bestOffer.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
+                      className="flex h-11 min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
                     >
                       <span>Buy Now</span>
                       <ExternalLink className="h-3.5 w-3.5" />

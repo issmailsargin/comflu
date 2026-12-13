@@ -23,7 +23,7 @@ export const CommentsSheet: React.FC = () => {
     <div className="animate-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/40 backdrop-blur-sm">
       <div className="fixed inset-0" onClick={() => setCommentsVideoId(null)} />
 
-      <div className="animate-sheet-rise relative z-10 flex h-[70vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
+      <div className="animate-sheet-rise relative z-10 flex h-[70dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200" />
 
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
@@ -37,7 +37,7 @@ export const CommentsSheet: React.FC = () => {
             type="button"
             onClick={() => setCommentsVideoId(null)}
             aria-label="Close comments"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:text-slate-950"
+            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:text-slate-950"
           >
             <X className="h-4 w-4" />
           </button>
@@ -83,14 +83,14 @@ export const CommentsSheet: React.FC = () => {
 
         <form
           onSubmit={handleSubmit}
-          className="space-y-2 border-t border-slate-100 bg-white p-3.5"
+          className="space-y-2 border-t border-slate-100 bg-white px-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3.5"
         >
           <input
             type="text"
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
             placeholder="Your name"
-            className="h-8 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+            className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
           />
           <div className="flex items-center gap-2">
             <input
@@ -98,13 +98,13 @@ export const CommentsSheet: React.FC = () => {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Write a comment..."
-              className="h-10 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+              className="h-11 min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
             />
             <button
               type="submit"
               disabled={!text.trim()}
               aria-label="Send comment"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-white transition-all hover:bg-blue-600 active:scale-95 disabled:opacity-40"
+              className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-slate-950 text-white transition-all hover:bg-blue-600 active:scale-95 disabled:opacity-40"
             >
               <Send className="h-3.5 w-3.5" />
             </button>

@@ -54,13 +54,13 @@ export const WaitlistModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div
         className="animate-fade-in absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
         onClick={handleClose}
       />
 
-      <div className="animate-sheet-rise relative z-10 w-full max-w-md overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-[0_32px_90px_rgba(15,23,42,0.22)]">
+      <div className="animate-sheet-rise relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] border border-slate-200/80 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_32px_90px_rgba(15,23,42,0.22)] sm:rounded-[28px]">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-emerald-600" />
@@ -72,7 +72,7 @@ export const WaitlistModal: React.FC = () => {
             type="button"
             onClick={handleClose}
             aria-label="Close waitlist modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-950"
+            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-950"
           >
             <X className="h-4 w-4" />
           </button>
