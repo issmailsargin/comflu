@@ -158,21 +158,21 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
         </div>
       </div>
 
-      {/* Actions */}
+      {/* Compact Actions */}
       <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
         {onSaveToBag && (
           <button
             type="button"
             disabled={isOutOfStock}
             onClick={onSaveToBag}
-            className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
               inBag
                 ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
             {inBag ? <Check className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}
-            <span>{inBag ? 'Saved in Bag' : 'Add to Saved Bag'}</span>
+            <span>{inBag ? 'Saved' : 'Add to Bag'}</span>
           </button>
         )}
 
@@ -188,7 +188,7 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
               onStoreClick?.();
             }
           }}
-          className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[11px] font-semibold transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all active:scale-95 ${
             isOutOfStock
               ? 'cursor-not-allowed bg-slate-100 text-slate-400'
               : isBestPrice

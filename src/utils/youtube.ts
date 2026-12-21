@@ -59,10 +59,31 @@ export function extractYouTubeVideoId(rawInput: string): string | null {
 
 export function buildYouTubeEmbedUrl(
   videoId: string,
-  options?: { autoplay?: boolean }
+  options?: {
+    autoplay?: boolean;
+    mute?: boolean;
+    loop?: boolean;
+    enableJsApi?: boolean;
+  }
 ): string {
-  const autoplayParam = options?.autoplay ? 'autoplay=1&' : '';
-  return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${autoplayParam}rel=0&modestbranding=1&playsinline=1`;
+  const encodedId = encodeURIComponent(videoId);
+  const params = new URLSearchParams();
+  if (options?.autoplay) params.set('autoplay', '1');
+  if (options?.mute) params.set('mute', '1');
+  params.set('playsinline', '1');
+  params.set('rel', '0');
+  params.set('modestbranding', '1');
+  if (options?.enableJsApi) {
+    params.set('enablejsapi', '1');
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      params.set('origin', window.location.origin);
+    }
+  }
+  if (options?.loop) {
+    params.set('loop', '1');
+    params.set('playlist', videoId);
+  }
+  return `https://www.youtube.com/embed/${encodedId}?${params.toString()}`;
 }
 
 export function buildYouTubeThumbnailUrl(videoId: string): string {

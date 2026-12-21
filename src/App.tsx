@@ -5,7 +5,6 @@ import { VideoFeedStage } from './components/comflu/VideoFeedStage';
 import { CameraScannerView } from './components/comflu/CameraScannerView';
 import { CreatorStudioView } from './components/comflu/CreatorStudioView';
 import { BagView } from './components/comflu/BagView';
-import { ProductBottomSheet } from './components/comflu/ProductBottomSheet';
 import { BottomNav } from './components/comflu/BottomNav';
 import { CommentsSheet } from './components/comflu/CommentsSheet';
 import { ComfluIntroModal } from './components/comflu/ComfluIntroModal';
@@ -40,7 +39,6 @@ const ComfluAppShell: React.FC = () => {
       <FooterBar onOpenDocument={setLegalDoc} />
 
       {/* Modals, Sheets & Toast Feedback */}
-      <ProductBottomSheet />
       <CommentsSheet />
       <ComfluIntroModal />
       <AboutUsModal onOpenDocument={setLegalDoc} />
