@@ -75,6 +75,19 @@ export function getSellerTrustScore(offer: {
   return Math.min(99, Math.max(75, Math.round(rating * 19.5)));
 }
 
+export function parsePriceString(rawPrice: string): number {
+  const numeric = Number(String(rawPrice || '').replace(/[^0-9.]/g, ''));
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : 49;
+}
+
+export function parseTrustScoreOutOf10(rawTrust: string): number {
+  const match = String(rawTrust || '').match(/(\d+(?:\.\d+)?)/);
+  if (!match) return 94;
+  const val = Number(match[1]);
+  if (!Number.isFinite(val)) return 94;
+  return val <= 10 ? Math.min(99, Math.round(val * 10)) : Math.min(99, Math.round(val));
+}
+
 export function formatUSD(amount: number): string {
   if (typeof amount !== 'number' || Number.isNaN(amount)) return '$0';
   const hasCents = Math.abs(amount - Math.round(amount)) > 0.005 && amount < 100;
@@ -134,6 +147,8 @@ export function buildStoreSearchUrl(store: StoreName, productName: string): stri
       return `https://www.amazon.com/s?k=${q}`;
     case 'Google Shopping':
       return `https://www.google.com/search?tbm=shop&q=${q}`;
+    case 'Google Store':
+      return `https://store.google.com/search?q=${q}`;
     case 'Best Buy':
       return `https://www.bestbuy.com/site/searchpage.jsp?st=${q}`;
     case 'Sephora':
@@ -144,6 +159,8 @@ export function buildStoreSearchUrl(store: StoreName, productName: string): stri
       return `https://www.ebay.com/sch/i.html?_nkw=${q}`;
     case 'Apple Store':
       return `https://www.apple.com/us/search/${q}?src=globalnav`;
+    case 'DJI Store':
+      return `https://store.dji.com/search?q=${q}`;
     case 'Target':
       return `https://www.target.com/s?searchTerm=${q}`;
     case 'Walmart':
@@ -183,24 +200,36 @@ export function generateStoreOffersForPrice(
   productName: string,
   basePriceUSD: number,
   seedId: string,
-  category: ReelCategory = 'Tech'
+  category: ReelCategory = 'Tech',
+  primaryStore?: StoreName,
+  primaryUrl?: string,
+  primaryTrustScore?: number,
+  isAffiliateSponsored = false
 ): StoreOffer[] {
-  const safeBase = Math.max(12, Math.round(basePriceUSD));
-  const stores = getRetailersForCategory(category);
-  const multipliers = [0.95, 1.0, 1.04, 1.08];
+  const safeBase = Math.max(8, Math.round(basePriceUSD));
+  const defaultStores = getRetailersForCategory(category);
+  const stores: StoreName[] = primaryStore
+    ? [primaryStore, ...defaultStores.filter((s) => s !== primaryStore)].slice(0, 4)
+    : defaultStores;
+
+  const multipliers = [1.0, 1.05, 1.09, 1.13];
   const deliveries = [
-    { days: 1, label: 'Prime 1-Day Delivery', shipping: 0 },
+    { days: 1, label: 'Prime / 1-2 Day Delivery', shipping: 0 },
     { days: 2, label: 'Free 2-Day Shipping', shipping: 0 },
-    { days: 3, label: '2-3 Business Days', shipping: 0 },
-    { days: 4, label: '3-4 Business Days', shipping: 6 },
+    { days: 3, label: '2-4 Business Days', shipping: 0 },
+    { days: 4, label: '3-5 Business Days', shipping: 5 },
   ];
 
   return stores.map((store, idx) => {
-    const stockCount = 8 + ((idx * 5) % 14);
+    const stockCount = idx === 2 ? 4 : 9 + ((idx * 5) % 12);
+    const trust =
+      idx === 0 && typeof primaryTrustScore === 'number'
+        ? primaryTrustScore
+        : Math.max(86, 97 - idx * 2);
     return {
       id: `${seedId}-${store.toLowerCase().replace(/\s+/g, '')}`,
       store,
-      price: Math.max(9, Math.round(safeBase * multipliers[idx])),
+      price: Math.max(8, Math.round(safeBase * multipliers[idx])),
       shippingCost: deliveries[idx].shipping,
       deliveryDays: deliveries[idx].days,
       deliveryEstimate: deliveries[idx].label,
@@ -208,10 +237,15 @@ export function generateStoreOffersForPrice(
       stockCount,
       stockStatus: stockCount <= 5 ? 'Low Stock' : 'In Stock',
       sellerName: `${store} Official`,
-      sellerTrustScore: 97 - idx * 2,
+      sellerTrustScore: trust,
       rating: Number((4.9 - idx * 0.1).toFixed(1)),
       reviewCount: 420 + idx * 195,
-      url: buildStoreSearchUrl(store, productName),
+      isAffiliate: idx === 0 && isAffiliateSponsored,
+      isSponsored: idx === 0 && isAffiliateSponsored,
+      url:
+        idx === 0 && primaryUrl && primaryUrl.startsWith('http')
+          ? primaryUrl
+          : buildStoreSearchUrl(store, productName),
     };
   });
 }
@@ -220,37 +254,43 @@ export function generateBudgetAlternatives(
   productName: string,
   basePriceUSD: number,
   seedId: string,
-  category: ReelCategory = 'Tech'
+  category: ReelCategory = 'Tech',
+  explicitSimilarPrice?: number
 ): BudgetAlternative[] {
-  const safeBase = Math.max(18, Math.round(basePriceUSD));
+  const safeBase = Math.max(14, Math.round(basePriceUSD));
   const prefix = productName.split(' ').slice(0, 2).join(' ');
   const stores = getRetailersForCategory(category);
+  const firstAltPrice =
+    typeof explicitSimilarPrice === 'number' && explicitSimilarPrice > 0
+      ? Math.round(explicitSimilarPrice)
+      : Math.max(10, Math.round(safeBase * 0.58));
+
   return [
     {
       id: `${seedId}-alt-1`,
       name: `${prefix} Essential Value Edition`,
       brand: 'Value Pick',
-      price: Math.max(12, Math.round(safeBase * 0.58)),
+      price: firstAltPrice,
       shippingCost: 0,
       deliveryEstimate: 'Free 2-Day Shipping',
       stockStatus: 'In Stock',
       sellerTrustScore: 94,
       store: stores[0],
-      reason: 'High-rated everyday alternative delivering similar core performance for less',
-      url: buildStoreSearchUrl(stores[0], `${productName} budget alternative`),
+      reason: 'Comparable everyday utility and verified buyer rating at a lower price point',
+      url: buildStoreSearchUrl(stores[0], `${productName} alternative`),
     },
     {
       id: `${seedId}-alt-2`,
-      name: `${prefix} Compact Series`,
+      name: `${prefix} Compact Companion`,
       brand: 'Smart Save',
-      price: Math.max(15, Math.round(safeBase * 0.72)),
+      price: Math.max(12, Math.round(firstAltPrice * 1.15)),
       shippingCost: 0,
       deliveryEstimate: '2-4 Business Days',
       stockStatus: 'Low Stock',
       sellerTrustScore: 91,
       store: stores[1],
-      reason: 'Free shipping and strong verified buyer satisfaction under the flagship price',
-      url: buildStoreSearchUrl(stores[1], `${productName} dupe`),
+      reason: 'Compact alternative with free shipping and strong value-for-money score',
+      url: buildStoreSearchUrl(stores[1], `${productName} similar`),
     },
   ];
 }

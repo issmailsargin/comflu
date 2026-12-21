@@ -3,6 +3,7 @@ import { ComfluProvider, useComflu } from './store/ComfluContext';
 import { TopHeader } from './components/comflu/TopHeader';
 import { VideoFeedStage } from './components/comflu/VideoFeedStage';
 import { CameraScannerView } from './components/comflu/CameraScannerView';
+import { CreatorStudioView } from './components/comflu/CreatorStudioView';
 import { BagView } from './components/comflu/BagView';
 import { ProductBottomSheet } from './components/comflu/ProductBottomSheet';
 import { BottomNav } from './components/comflu/BottomNav';
@@ -28,6 +29,7 @@ const ComfluAppShell: React.FC = () => {
       <main className="relative min-h-0 flex-1 overflow-hidden bg-white">
         {state.activeTab === 'reels' && <VideoFeedStage />}
         {state.activeTab === 'camera' && <CameraScannerView />}
+        {state.activeTab === 'post' && <CreatorStudioView />}
         {state.activeTab === 'bag' && <BagView />}
       </main>
 

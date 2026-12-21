@@ -1,13 +1,21 @@
 import React, { useEffect, useRef } from 'react';
-import { ChevronUp, ChevronDown, Link2 } from 'lucide-react';
+import { ChevronUp, ChevronDown, RefreshCw, PlusCircle, Sparkles } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import { CategoryFilter } from '../../types/commerce';
 import { VideoSlide } from './VideoSlide';
 
-const CATEGORIES: CategoryFilter[] = ['All', 'Tech', 'Beauty', 'Fashion', 'Gadgets'];
+const CATEGORIES: CategoryFilter[] = ['All', 'Tech', 'Gadgets', 'Beauty', 'Fashion'];
 
 export const VideoFeedStage: React.FC = () => {
-  const { state, filteredVideos, setActiveCategory, setActiveVideo, setActiveTab } = useComflu();
+  const {
+    state,
+    filteredVideos,
+    isSyncingFeed,
+    syncFeed,
+    setActiveCategory,
+    setActiveVideo,
+    setActiveTab,
+  } = useComflu();
   const videos = filteredVideos;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -93,7 +101,7 @@ export const VideoFeedStage: React.FC = () => {
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#F8FAFC]">
-      {/* Pure-White Category Filter Bar */}
+      {/* Pure-White Category Filter Bar + Sync New Videos */}
       <div className="z-20 shrink-0 border-b border-slate-100 bg-white/95 px-3 py-2 backdrop-blur-md">
         <div className="no-scrollbar mx-auto flex max-w-xl items-center justify-between gap-2 overflow-x-auto">
           <div className="flex items-center gap-1.5">
@@ -123,35 +131,73 @@ export const VideoFeedStage: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('camera')}
-            className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-blue-300 hover:text-blue-600 sm:inline-flex"
+            onClick={() => syncFeed()}
+            disabled={isSyncingFeed}
+            aria-label="Sync New Videos"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:text-blue-600 active:scale-95 disabled:opacity-60"
           >
-            <Link2 className="h-3.5 w-3.5 text-blue-600" />
-            <span>Paste Link</span>
+            <RefreshCw className={`h-3 w-3 text-blue-600 ${isSyncingFeed ? 'animate-spin' : ''}`} />
+            <span className="whitespace-nowrap">
+              {isSyncingFeed ? 'Syncing...' : 'Sync New Videos'}
+            </span>
           </button>
         </div>
       </div>
 
       {/* Fluid Vertical Scroll-Snap Discovery Stage */}
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div
-          ref={containerRef}
-          className="no-scrollbar h-full w-full snap-y snap-mandatory overflow-y-scroll scroll-smooth overscroll-y-contain"
-        >
-          {videos.map((video) => (
-            <div
-              key={video.id}
-              data-video-id={video.id}
-              ref={(node) => {
-                if (node) slideRefs.current.set(video.id, node);
-                else slideRefs.current.delete(video.id);
-              }}
-              className="h-full w-full snap-start snap-always"
-            >
-              <VideoSlide video={video} isActive={video.id === state.activeVideoId} />
+        {videos.length === 0 ? (
+          <div className="flex h-full w-full items-center justify-center p-6">
+            <div className="w-full max-w-sm rounded-3xl border border-slate-200/90 bg-white p-6 text-center shadow-[0_14px_40px_rgba(15,23,42,0.06)]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <h2 className="mt-3 font-display text-base font-bold text-slate-950">
+                No {state.activeCategory} videos yet
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                Sync the latest creator reviews or publish a {state.activeCategory} video directly
+                from Creator Studio.
+              </p>
+              <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory('All')}
+                  className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50"
+                >
+                  View All Videos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('post')}
+                  className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600"
+                >
+                  <PlusCircle className="h-3.5 w-3.5" />
+                  <span>Creator Studio</span>
+                </button>
+              </div>
             </div>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div
+            ref={containerRef}
+            className="no-scrollbar h-full w-full snap-y snap-mandatory overflow-y-scroll scroll-smooth overscroll-y-contain"
+          >
+            {videos.map((video) => (
+              <div
+                key={video.id}
+                data-video-id={video.id}
+                ref={(node) => {
+                  if (node) slideRefs.current.set(video.id, node);
+                  else slideRefs.current.delete(video.id);
+                }}
+                className="h-full w-full snap-start snap-always"
+              >
+                <VideoSlide video={video} isActive={video.id === state.activeVideoId} />
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Floating Desktop Vertical Controls */}
         {videos.length > 1 && (

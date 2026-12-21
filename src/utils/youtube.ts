@@ -57,8 +57,12 @@ export function extractYouTubeVideoId(rawInput: string): string | null {
   return null;
 }
 
-export function buildYouTubeEmbedUrl(videoId: string): string {
-  return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1&playsinline=1`;
+export function buildYouTubeEmbedUrl(
+  videoId: string,
+  options?: { autoplay?: boolean }
+): string {
+  const autoplayParam = options?.autoplay ? 'autoplay=1&' : '';
+  return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${autoplayParam}rel=0&modestbranding=1&playsinline=1`;
 }
 
 export function buildYouTubeThumbnailUrl(videoId: string): string {

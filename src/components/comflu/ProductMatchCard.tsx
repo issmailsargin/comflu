@@ -22,6 +22,7 @@ export interface ProductMatchCardProps {
   inBag?: boolean;
   url: string;
   onSaveToBag?: () => void;
+  onStoreClick?: () => void;
   staggerClass?: string;
 }
 
@@ -44,6 +45,7 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
   inBag = false,
   url,
   onSaveToBag,
+  onStoreClick,
   staggerClass = '',
 }) => {
   const totalPrice = price + shippingCost;
@@ -170,7 +172,7 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
             }`}
           >
             {inBag ? <Check className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}
-            <span>{inBag ? 'Saved' : 'Save'}</span>
+            <span>{inBag ? 'Saved in Bag' : 'Add to Saved Bag'}</span>
           </button>
         )}
 
@@ -180,7 +182,11 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
           rel="noopener noreferrer"
           aria-disabled={isOutOfStock}
           onClick={(e) => {
-            if (isOutOfStock) e.preventDefault();
+            if (isOutOfStock) {
+              e.preventDefault();
+            } else {
+              onStoreClick?.();
+            }
           }}
           className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[11px] font-semibold transition-all active:scale-95 ${
             isOutOfStock
@@ -190,7 +196,7 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
               : 'border border-slate-200 bg-slate-50 text-slate-900 hover:border-slate-300 hover:bg-slate-100'
           }`}
         >
-          <span>{isOutOfStock ? 'Unavailable' : `Visit ${store}`}</span>
+          <span>{isOutOfStock ? 'Unavailable' : 'Go to Store'}</span>
           {!isOutOfStock && <ExternalLink className="h-3 w-3" />}
         </a>
       </div>

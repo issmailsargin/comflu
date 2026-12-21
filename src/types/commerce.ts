@@ -1,22 +1,24 @@
 export type StoreName =
   | 'Amazon'
   | 'Google Shopping'
+  | 'Google Store'
   | 'Best Buy'
   | 'Sephora'
   | 'Nike'
   | 'eBay'
   | 'Apple Store'
+  | 'DJI Store'
   | 'Target'
   | 'Walmart'
   | 'Official Store';
 
-export type CategoryFilter = 'All' | 'Tech' | 'Beauty' | 'Fashion' | 'Gadgets';
+export type CategoryFilter = 'All' | 'Tech' | 'Gadgets' | 'Beauty' | 'Fashion';
 
 export type ReelCategory = Exclude<CategoryFilter, 'All'>;
 
 export type SortOption = 'lowest-price' | 'fastest-delivery';
 
-export type BottomTab = 'reels' | 'camera' | 'bag';
+export type BottomTab = 'reels' | 'camera' | 'post' | 'bag';
 
 export type StockStatus = 'In Stock' | 'Low Stock' | 'Out of Stock';
 
@@ -102,36 +104,35 @@ export interface VideoComment {
   likedByMe?: boolean;
 }
 
-export interface RealVideoFeedItem {
+export interface VerifiedVideoFeedItem {
   id: string;
-  title: string;
-  caption: string;
-  channelName: string;
-  channelHandle: string;
-  category: ReelCategory;
   youtubeVideoId: string;
-  previewImageUrl: string;
-  viewsCount: number;
-  likesCount: number;
+  channelName: string;
+  title: string;
+  category: ReelCategory;
+  productTag: string;
+  exactPrice: string;
+  similarPrice: string;
+  store: StoreName;
+  trustScore: string;
+}
+
+export interface CreatorPublishedVideo {
+  id: string;
+  youtubeVideoId: string;
+  title: string;
+  channelName: string;
+  category: ReelCategory;
+  productName: string;
+  matchType: 'Exact Match' | 'Similar Match';
+  store: StoreName;
+  price: number;
+  storeUrl: string;
+  isAffiliateSponsored: boolean;
   createdAt: string;
-  productTag: {
-    id: string;
-    name: string;
-    brand: string;
-    variant: string;
-    description: string;
-    focalPoint?: string;
-    confidence: number;
-    valueScore: number;
-    trustRating: number;
-    worthBreakdown: WorthBreakdown;
-    priceHistory30d: number[];
-    hotspot: ProductHotspot;
-    specs: string[];
-    offers: StoreOffer[];
-    alternatives: BudgetAlternative[];
-  };
-  comments: VideoComment[];
+  viewsCount: number;
+  scansCount: number;
+  clicksCount: number;
 }
 
 export interface VideoPost {
@@ -143,8 +144,6 @@ export interface VideoPost {
   creatorName: string;
   creatorHandle: string;
   creatorVerified: boolean;
-  creatorBio?: string;
-  creatorFollowers?: number;
   youtubeVideoId?: string;
   videoUrl?: string;
   posterUrl: string;
@@ -155,6 +154,10 @@ export interface VideoPost {
   taggedProducts: TaggedProduct[];
   createdAt: string;
   isUserCreated?: boolean;
+  isSyncedFromYouTube?: boolean;
+  trustScoreLabel?: string;
+  matchType?: 'Exact Match' | 'Similar Match';
+  isAffiliateSponsored?: boolean;
 }
 
 export interface BagItem {
@@ -218,4 +221,6 @@ export interface ToastMessage {
   title: string;
   description?: string;
   tone?: 'default' | 'brand' | 'emerald';
+  actionLabel?: string;
+  onAction?: () => void;
 }

@@ -27,7 +27,7 @@ export const TopHeader: React.FC = () => {
           </div>
         </button>
 
-        {/* Center: Lean Primary Navigation (Desktop) */}
+        {/* Center: Primary Navigation (Desktop) */}
         <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
           <button
             type="button"
@@ -38,7 +38,7 @@ export const TopHeader: React.FC = () => {
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
           >
-            Discover
+            Feed
           </button>
           <button
             type="button"
@@ -49,7 +49,18 @@ export const TopHeader: React.FC = () => {
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
           >
-            Visual Scan
+            Scan
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('post')}
+            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all ${
+              state.activeTab === 'post'
+                ? 'bg-slate-950 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+            }`}
+          >
+            Creator Studio
           </button>
           <button
             type="button"

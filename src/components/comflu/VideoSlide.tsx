@@ -25,7 +25,11 @@ import {
   getBestOffer,
   getTotalPrice,
 } from '../../utils/pricing';
-import { buildYouTubeEmbedUrl, extractYouTubeVideoId } from '../../utils/youtube';
+import {
+  buildYouTubeEmbedUrl,
+  buildYouTubeThumbnailUrl,
+  extractYouTubeVideoId,
+} from '../../utils/youtube';
 import { MediaImage } from './MediaImage';
 
 interface VideoSlideProps {
@@ -43,6 +47,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
     clearScanLock,
     toggleLikeVideo,
     addProductToBag,
+    recordStoreClick,
     isInBag,
     setCommentsVideoId,
     setDetailsSheetOpen,
@@ -223,11 +228,10 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
         >
           {canRenderYouTubeEmbed && validYouTubeId ? (
             <iframe
-              src={buildYouTubeEmbedUrl(validYouTubeId)}
+              src={buildYouTubeEmbedUrl(validYouTubeId, { autoplay: true })}
               title={video.title}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
-              loading="lazy"
               referrerPolicy="strict-origin-when-cross-origin"
               onError={() => {
                 setEmbedFailed(true);
@@ -254,13 +258,17 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
           ) : (
             <div className="relative h-full w-full overflow-hidden">
               <MediaImage
-                src={video.posterUrl}
+                src={
+                  validYouTubeId
+                    ? buildYouTubeThumbnailUrl(validYouTubeId)
+                    : video.posterUrl
+                }
                 alt={video.title}
                 className={`h-full w-full object-cover transition-transform duration-[5200ms] ease-out ${
                   isActive && isPlaying && !isLocking ? 'scale-[1.05]' : 'scale-100'
                 }`}
               />
-              {/* Subtle Video Preview Trigger Badge */}
+              {/* Crisp Centered Play Overlay */}
               <button
                 type="button"
                 onClick={(e) => {
@@ -271,11 +279,16 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                     handleTogglePlay();
                   }
                 }}
-                aria-label={validYouTubeId ? 'Play YouTube Shorts embed' : 'Toggle video preview'}
-                className="absolute left-1/2 top-[40%] z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-2xl border border-white/85 bg-white/92 px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-white active:scale-95"
+                aria-label={validYouTubeId ? 'Play video' : 'Toggle video preview'}
+                className="group absolute left-1/2 top-[41%] z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 transition-transform hover:scale-105 active:scale-95"
               >
-                <Tv className="h-3.5 w-3.5 text-blue-600" />
-                <span>{validYouTubeId ? 'Watch Video' : 'Video Preview'}</span>
+                <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/90 bg-white/95 text-slate-950 shadow-[0_14px_38px_rgba(15,23,42,0.28)] backdrop-blur-md transition-colors group-hover:bg-blue-600 group-hover:text-white">
+                  <Play className="h-6 w-6 translate-x-0.5 fill-current" />
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/80 bg-white/92 px-3 py-1 text-[11px] font-semibold text-slate-900 shadow-md backdrop-blur-md">
+                  <Tv className="h-3 w-3 text-blue-600" />
+                  <span>{validYouTubeId ? 'Play Video' : 'Video Preview'}</span>
+                </span>
               </button>
             </div>
           )}
@@ -428,9 +441,14 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 {video.creatorVerified && (
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                 )}
+                <span className="ml-0.5 shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
+                  {video.category}
+                </span>
               </div>
               <div className="truncate text-[10px] font-medium text-slate-500">
-                {video.category} · {formatCompactCount(video.viewsCount)} views
+                {formatCompactCount(video.viewsCount)} views
+                {video.trustScoreLabel ? ` · ${video.trustScoreLabel} Trust` : ''}
+                {video.isAffiliateSponsored ? ' · Affiliate / Sponsored' : ''}
               </div>
             </div>
           </div>
@@ -445,7 +463,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 }}
                 className="flex h-10 shrink-0 items-center rounded-2xl border border-white/85 bg-white/95 px-2.5 text-[11px] font-semibold text-slate-800 shadow-md backdrop-blur-md transition-colors hover:bg-white"
               >
-                Preview
+                Thumbnail
               </button>
             )}
             <button
@@ -464,7 +482,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 }`}
               />
               <span>
-                {isLocking ? 'Finding...' : isLocked ? 'Compare Prices' : 'Find This Product'}
+                {isLocking ? 'Finding...' : 'Find This Product'}
               </span>
             </button>
           </div>
@@ -618,7 +636,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 <div className="flex items-center gap-1.5">
                   <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
                     <ShieldCheck className="h-3 w-3 shrink-0" />
-                    Best Price
+                    {video.matchType === 'Similar Match' ? 'Similar Match' : 'Best Price'}
                   </span>
                   <span className="truncate text-[10px] font-semibold text-slate-500">
                     {bestOffer.store}
@@ -633,7 +651,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                   </span>
                   <span className="text-slate-300" aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-0.5 font-semibold text-blue-600">
-                    <span>Compare {highlightedProduct.offers.length}</span>
+                    <span>Tagged Product</span>
                     <ChevronRight className="h-3 w-3" />
                   </span>
                 </div>
@@ -643,10 +661,13 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 href={bestOffer.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  recordStoreClick(video.id);
+                }}
                 className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl bg-slate-950 px-3.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-blue-600 active:scale-95"
               >
-                <span>View Deal</span>
+                <span>Go to Store</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>

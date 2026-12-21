@@ -47,6 +47,18 @@ export const ToastStack: React.FC = () => {
                 </p>
               )}
             </div>
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.onAction?.();
+                  dismissToast(toast.id);
+                }}
+                className="shrink-0 rounded-lg bg-slate-950 px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-blue-600"
+              >
+                {toast.actionLabel}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}

@@ -38,6 +38,7 @@ export const ProductBottomSheet: React.FC = () => {
     setDetailsSheetOpen,
     addProductToBag,
     addCustomItemToBag,
+    recordStoreClick,
     isInBag,
   } = useComflu();
 
@@ -176,26 +177,27 @@ export const ProductBottomSheet: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => addProductToBag(selectedProduct, bestOffer, activeVideo.id)}
-                      className={`flex h-11 min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
+                      className={`flex h-11 min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
                         inBag
                           ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                           : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
                       }`}
                     >
                       <ShoppingBag className="h-3.5 w-3.5" />
-                      <span>{inBag ? 'Saved' : 'Save'}</span>
+                      <span>{inBag ? 'Saved in Bag' : 'Add to Saved Bag'}</span>
                     </button>
                     <a
                       href={bestOffer.url}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => recordStoreClick(activeVideo.id)}
                       className="flex h-11 min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
                     >
-                      <span>Visit Store</span>
+                      <span>Go to Store</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </div>
@@ -348,6 +350,7 @@ export const ProductBottomSheet: React.FC = () => {
                       )}
                       url={offer.url}
                       staggerClass={staggerClass}
+                      onStoreClick={() => recordStoreClick(activeVideo.id)}
                       onSaveToBag={() => addProductToBag(selectedProduct, offer, activeVideo.id)}
                     />
                   );
@@ -390,6 +393,7 @@ export const ProductBottomSheet: React.FC = () => {
                     inBag={isInBag(alt.id)}
                     url={alt.url}
                     staggerClass={staggerClass}
+                    onStoreClick={() => recordStoreClick(activeVideo.id)}
                     onSaveToBag={() =>
                       addCustomItemToBag({
                         productId: alt.id,
