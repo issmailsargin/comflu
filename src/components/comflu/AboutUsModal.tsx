@@ -12,7 +12,11 @@ const CORE_LOOP = [
   { label: 'Buy', detail: 'Lowest price in 1 tap' },
 ];
 
-export const AboutUsModal: React.FC = () => {
+interface AboutUsModalProps {
+  onOpenDocument?: (doc: 'privacy' | 'terms') => void;
+}
+
+export const AboutUsModal: React.FC<AboutUsModalProps> = ({ onOpenDocument }) => {
   const { state, setAboutModalOpen, openWaitlistModal } = useComflu();
 
   if (!state.aboutModalOpen) return null;
@@ -127,7 +131,7 @@ export const AboutUsModal: React.FC = () => {
               </div>
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                Shop the Video, Pay the Lowest
+                Find What You See
               </span>
             </div>
 
@@ -227,6 +231,29 @@ export const AboutUsModal: React.FC = () => {
               Join Waitlist
             </button>
           </div>
+
+          {onOpenDocument && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+              <span>Comflu · comflu.app · contact.comflu@gmail.com</span>
+              <div className="flex items-center gap-3 font-semibold text-slate-700">
+                <button
+                  type="button"
+                  onClick={() => onOpenDocument('privacy')}
+                  className="hover:text-slate-950 hover:underline"
+                >
+                  Privacy Policy
+                </button>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => onOpenDocument('terms')}
+                  className="hover:text-slate-950 hover:underline"
+                >
+                  Terms of Use
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

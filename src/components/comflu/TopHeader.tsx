@@ -3,7 +3,7 @@ import { ScanLine } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 
 export const TopHeader: React.FC = () => {
-  const { state, setActiveTab, setAboutModalOpen, openWaitlistModal } = useComflu();
+  const { state, bagCount, setActiveTab, setAboutModalOpen, openWaitlistModal } = useComflu();
 
   return (
     <header className="relative z-30 shrink-0 border-b border-slate-100 bg-white/95 backdrop-blur-xl">
@@ -22,12 +22,12 @@ export const TopHeader: React.FC = () => {
               Comflu
             </span>
             <span className="hidden text-[11px] font-medium text-slate-400 lg:inline">
-              Shop the Video, Pay the Lowest
+              Find What You See
             </span>
           </div>
         </button>
 
-        {/* Center: Primary Navigation (Desktop) */}
+        {/* Center: Lean Primary Navigation (Desktop) */}
         <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
           <button
             type="button"
@@ -49,18 +49,29 @@ export const TopHeader: React.FC = () => {
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
           >
-            AI Visual Scan
+            Visual Scan
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('post')}
-            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all ${
-              state.activeTab === 'post'
+            onClick={() => setActiveTab('bag')}
+            className={`flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all ${
+              state.activeTab === 'bag'
                 ? 'bg-slate-950 text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
           >
-            Creator Studio
+            <span>Saved Bag</span>
+            {bagCount > 0 && (
+              <span
+                className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                  state.activeTab === 'bag'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-100 text-slate-800'
+                }`}
+              >
+                {bagCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -71,18 +82,18 @@ export const TopHeader: React.FC = () => {
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
             }`}
           >
-            Who We Are
+            About
           </button>
         </nav>
 
-        {/* Right: Single Primary Action (+ Mobile Who We Are button) */}
+        {/* Right: Single Primary Action (+ Mobile About button) */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setAboutModalOpen(true)}
             className="flex min-h-[44px] items-center rounded-xl px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 md:hidden"
           >
-            Who We Are
+            About
           </button>
           <button
             type="button"

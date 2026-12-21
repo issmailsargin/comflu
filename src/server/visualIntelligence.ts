@@ -1,6 +1,6 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
-export type GlobalCategory = 'Tech' | 'Beauty' | 'Fashion' | 'Home & Living';
+export type GlobalCategory = 'Tech' | 'Beauty' | 'Fashion' | 'Gadgets';
 
 export type GlobalStore =
   | 'Amazon'
@@ -75,6 +75,8 @@ export function normalizeGlobalCategory(raw: string): GlobalCategory {
     return 'Fashion';
   }
   if (
+    lower.includes('gadget') ||
+    lower.includes('smart') ||
     lower.includes('home') ||
     lower.includes('living') ||
     lower.includes('kitchen') ||
@@ -86,7 +88,7 @@ export function normalizeGlobalCategory(raw: string): GlobalCategory {
     lower.includes('furniture') ||
     lower.includes('lamp')
   ) {
-    return 'Home & Living';
+    return 'Gadgets';
   }
   return 'Tech';
 }
@@ -97,8 +99,8 @@ export function getStoresForCategory(category: GlobalCategory): GlobalStore[] {
       return ['Sephora', 'Amazon', 'Target', 'Walmart'];
     case 'Fashion':
       return ['Nike', 'Amazon', 'eBay', 'Target'];
-    case 'Home & Living':
-      return ['Amazon', 'Target', 'Walmart', 'eBay'];
+    case 'Gadgets':
+      return ['Amazon', 'Best Buy', 'Target', 'eBay'];
     case 'Tech':
     default:
       return ['Amazon', 'Best Buy', 'Walmart', 'eBay'];
@@ -383,7 +385,7 @@ export const visualSearchSchema = {
     variant: { type: Type.STRING, description: 'Colorway, capacity, size, or edition detail' },
     category: {
       type: Type.STRING,
-      description: 'Strictly one of: Tech, Beauty, Fashion, Home & Living',
+      description: 'Strictly one of: Tech, Beauty, Fashion, Gadgets',
     },
     description: {
       type: Type.STRING,

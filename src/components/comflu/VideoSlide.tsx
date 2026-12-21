@@ -14,6 +14,7 @@ import {
   ChevronRight,
   X,
   ShieldCheck,
+  Tv,
 } from 'lucide-react';
 import { TaggedProduct, VideoPost } from '../../types/commerce';
 import { useComflu } from '../../store/ComfluContext';
@@ -24,6 +25,7 @@ import {
   getBestOffer,
   getTotalPrice,
 } from '../../utils/pricing';
+import { buildYouTubeEmbedUrl, extractYouTubeVideoId } from '../../utils/youtube';
 import { MediaImage } from './MediaImage';
 
 interface VideoSlideProps {
@@ -44,9 +46,6 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
     isInBag,
     setCommentsVideoId,
     setDetailsSheetOpen,
-    setActiveCreatorHandle,
-    toggleFollowCreator,
-    isFollowingCreator,
     pushToast,
   } = useComflu();
 
@@ -57,12 +56,17 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [embedActive, setEmbedActive] = useState(false);
+  const [embedFailed, setEmbedFailed] = useState(false);
   const [localTime, setLocalTime] = useState(0);
   const [duration, setDuration] = useState(video.duration || 24);
 
+  const validYouTubeId = video.youtubeVideoId
+    ? extractYouTubeVideoId(video.youtubeVideoId)
+    : null;
+  const canRenderYouTubeEmbed = Boolean(isActive && validYouTubeId && embedActive && !embedFailed);
   const hasRealVideo = Boolean(video.videoUrl && !videoFailed);
   const isLiked = state.likedVideoIds.includes(video.id);
-  const isFollowing = isFollowingCreator(video.creatorHandle);
 
   const activeScan =
     isActive && state.scanLock?.videoId === video.id ? state.scanLock : null;
@@ -85,6 +89,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
     lastTimedProductRef.current = null;
     if (!isActive || state.activeTab !== 'reels') {
       setIsPlaying(false);
+      setEmbedActive(false);
       if (videoRef.current) videoRef.current.pause();
       return;
     }
@@ -92,6 +97,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
     setIsPlaying(true);
     setLocalTime(0);
     setCurrentTime(0);
+    setEmbedFailed(false);
     if (video.taggedProducts[0]) {
       lastTimedProductRef.current = video.taggedProducts[0].id;
       selectProduct(video.taggedProducts[0].id);
@@ -107,7 +113,9 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
   }, [isActive, state.activeTab, hasRealVideo, video.id]);
 
   useEffect(() => {
-    if (!isActive || !isPlaying || hasRealVideo || state.activeTab !== 'reels') return;
+    if (!isActive || !isPlaying || hasRealVideo || canRenderYouTubeEmbed || state.activeTab !== 'reels') {
+      return;
+    }
     const tickMs = 200;
     const interval = window.setInterval(() => {
       setLocalTime((prev) => {
@@ -116,7 +124,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
       });
     }, tickMs);
     return () => window.clearInterval(interval);
-  }, [isActive, isPlaying, hasRealVideo, duration, state.activeTab]);
+  }, [isActive, isPlaying, hasRealVideo, canRenderYouTubeEmbed, duration, state.activeTab]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -129,6 +137,10 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
   }, [localTime, isActive, timedProduct?.id, activeScan]);
 
   const handleTogglePlay = () => {
+    if (validYouTubeId && !embedFailed) {
+      setEmbedActive((prev) => !prev);
+      return;
+    }
     const next = !isPlaying;
     setIsPlaying(next);
     if (videoRef.current && hasRealVideo) {
@@ -167,11 +179,21 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
   };
 
   const handleFrameTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (canRenderYouTubeEmbed) return;
     const rect = frameRef.current?.getBoundingClientRect();
     if (!rect) return;
     const tapX = Math.max(6, Math.min(94, ((e.clientX - rect.left) / rect.width) * 100));
     const tapY = Math.max(10, Math.min(84, ((e.clientY - rect.top) / rect.height) * 100));
     scanAtPoint(video.id, tapX, tapY, true);
+  };
+
+  const handleFindThisProduct = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isLocked) {
+      setDetailsSheetOpen(true);
+    } else {
+      scanActiveItem(video.id, localTime, true);
+    }
   };
 
   const handleShare = async () => {
@@ -187,18 +209,33 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
   };
 
   const progressPct = duration > 0 ? Math.min(100, (localTime / duration) * 100) : 0;
+  const channelLabel = video.channelName || video.creatorName;
 
   return (
     <div className="relative flex h-full w-full items-center justify-center sm:py-3">
-      {/* Pure-White Elevated 9:16 Reels Frame */}
+      {/* Pure-White Elevated 9:16 Discovery Card */}
       <div className="relative h-full w-full max-w-[432px] overflow-hidden bg-slate-100 sm:aspect-[9/16] sm:w-auto sm:rounded-[30px] sm:border sm:border-slate-200/90 sm:shadow-[0_24px_70px_rgba(15,23,42,0.12)]">
-        {/* Tappable Media Canvas */}
+        {/* Media Canvas */}
         <div
           ref={frameRef}
           onClick={handleFrameTap}
           className="relative h-full w-full cursor-crosshair select-none overflow-hidden bg-slate-100"
         >
-          {hasRealVideo ? (
+          {canRenderYouTubeEmbed && validYouTubeId ? (
+            <iframe
+              src={buildYouTubeEmbedUrl(validYouTubeId)}
+              title={video.title}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              onError={() => {
+                setEmbedFailed(true);
+                setEmbedActive(false);
+              }}
+              className="h-full w-full border-0 bg-slate-950"
+            />
+          ) : hasRealVideo ? (
             <video
               ref={videoRef}
               src={video.videoUrl}
@@ -215,7 +252,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="h-full w-full overflow-hidden">
+            <div className="relative h-full w-full overflow-hidden">
               <MediaImage
                 src={video.posterUrl}
                 alt={video.title}
@@ -223,15 +260,33 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                   isActive && isPlaying && !isLocking ? 'scale-[1.05]' : 'scale-100'
                 }`}
               />
+              {/* Subtle Video Preview Trigger Badge */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (validYouTubeId && !embedFailed) {
+                    setEmbedActive(true);
+                  } else {
+                    handleTogglePlay();
+                  }
+                }}
+                aria-label={validYouTubeId ? 'Play YouTube Shorts embed' : 'Toggle video preview'}
+                className="absolute left-1/2 top-[40%] z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-2xl border border-white/85 bg-white/92 px-3.5 py-2 text-xs font-semibold text-slate-900 shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-white active:scale-95"
+              >
+                <Tv className="h-3.5 w-3.5 text-blue-600" />
+                <span>{validYouTubeId ? 'Watch Video' : 'Video Preview'}</span>
+              </button>
             </div>
           )}
 
           {/* Editorial Contrast Gradients */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-slate-950/50 via-slate-950/15 to-transparent" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-slate-950/75 via-slate-950/32 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-slate-950/55 via-slate-950/15 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-slate-950/78 via-slate-950/34 to-transparent" />
 
-          {/* Animated Optical Hotspots */}
-          {!isLocking &&
+          {/* Optical Hotspots (hidden during active YouTube iframe playback) */}
+          {!canRenderYouTubeEmbed &&
+            !isLocking &&
             video.taggedProducts.map((item) => {
               const cx = item.hotspot.x + item.hotspot.width / 2;
               const cy = item.hotspot.y + item.hotspot.height / 2;
@@ -269,7 +324,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
             })}
 
           {/* Precision Optical Aperture Lock Reticle */}
-          {activeScan && (
+          {activeScan && !canRenderYouTubeEmbed && (
             <div className="pointer-events-none absolute inset-0 z-20">
               <div
                 className={`absolute inset-0 transition-opacity duration-300 ${
@@ -303,13 +358,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                       strokeWidth="1.8"
                       strokeDasharray={isLocking ? '14 8' : '22 10'}
                     />
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r="26"
-                      stroke="rgba(255,255,255,0.65)"
-                      strokeWidth="1"
-                    />
+                    <circle cx="50" cy="50" r="26" stroke="rgba(255,255,255,0.65)" strokeWidth="1" />
                     <line x1="50" y1="3" x2="50" y2="13" stroke="#2563EB" strokeWidth="2.2" />
                     <line x1="50" y1="87" x2="50" y2="97" stroke="#2563EB" strokeWidth="2.2" />
                     <line x1="3" y1="50" x2="13" y2="50" stroke="#2563EB" strokeWidth="2.2" />
@@ -367,61 +416,41 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
           )}
         </div>
 
-        {/* Floating Top Bar: Creator Profile + Scan Product */}
+        {/* Floating Top Bar: Channel Attribution + Find This Product */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 p-3.5">
-          <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 rounded-2xl border border-white/80 bg-white/94 py-1.5 pl-2 pr-2 shadow-md backdrop-blur-md">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveCreatorHandle(video.creatorHandle);
-              }}
-              className="flex min-w-0 items-center gap-2 text-left transition-opacity hover:opacity-80"
-              aria-label={`Open ${video.creatorName} profile`}
-            >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-950 font-display text-[11px] font-bold text-white">
-                {video.creatorName.trim().charAt(0).toUpperCase() || 'C'}
-              </span>
-              <div className="min-w-0 leading-tight">
-                <div className="flex items-center gap-1 text-xs font-bold text-slate-900">
-                  <span className="truncate">{video.creatorName}</span>
-                  {video.creatorVerified && (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-                  )}
-                </div>
-                <div className="truncate text-[10px] font-medium text-slate-500">
-                  {video.creatorHandle} · {formatCompactCount(video.viewsCount)}
-                </div>
+          <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-2xl border border-white/80 bg-white/94 py-1.5 pl-2 pr-3 shadow-md backdrop-blur-md">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-950 font-display text-[11px] font-bold text-white">
+              {channelLabel.trim().charAt(0).toUpperCase() || 'C'}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <div className="flex items-center gap-1 text-xs font-bold text-slate-900">
+                <span className="truncate">{channelLabel}</span>
+                {video.creatorVerified && (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                )}
               </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleFollowCreator(video.creatorHandle, video.creatorName);
-              }}
-              className={`ml-1 shrink-0 rounded-xl px-2.5 py-1 text-[10px] font-bold transition-all active:scale-95 ${
-                isFollowing
-                  ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  : 'bg-slate-950 text-white hover:bg-blue-600'
-              }`}
-            >
-              {isFollowing ? 'Following' : 'Follow'}
-            </button>
+              <div className="truncate text-[10px] font-medium text-slate-500">
+                {video.category} · {formatCompactCount(video.viewsCount)} views
+              </div>
+            </div>
           </div>
 
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+            {canRenderYouTubeEmbed && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEmbedActive(false);
+                }}
+                className="flex h-10 shrink-0 items-center rounded-2xl border border-white/85 bg-white/95 px-2.5 text-[11px] font-semibold text-slate-800 shadow-md backdrop-blur-md transition-colors hover:bg-white"
+              >
+                Preview
+              </button>
+            )}
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isLocked) {
-                  setDetailsSheetOpen(true);
-                } else {
-                  scanActiveItem(video.id, localTime, true);
-                }
-              }}
+              onClick={handleFindThisProduct}
               disabled={isLocking}
               className={`flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl border px-3 text-xs font-semibold shadow-md backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 active:scale-95 ${
                 isLocked
@@ -435,13 +464,13 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 }`}
               />
               <span>
-                {isLocking ? 'Scanning...' : isLocked ? 'AI Price Match' : 'Scan Product'}
+                {isLocking ? 'Finding...' : isLocked ? 'Compare Prices' : 'Find This Product'}
               </span>
             </button>
           </div>
         </div>
 
-        {/* Right Edge Social, Bag & Audio Mute/Unmute Rail */}
+        {/* Right Edge Quick Actions & Audio Mute/Unmute Rail */}
         <div className="absolute bottom-56 right-3 z-30 flex flex-col items-center gap-2.5">
           <button
             type="button"
@@ -514,7 +543,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
               e.stopPropagation();
               handleShare();
             }}
-            aria-label="Share reel"
+            aria-label="Share video"
             className="flex flex-col items-center gap-0.5 transition-transform duration-150 hover:scale-105 active:scale-90"
           >
             <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-colors hover:bg-white">
@@ -522,7 +551,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
             </span>
           </button>
 
-          {/* Always-Available Mute / Unmute Toggle */}
+          {/* Mute / Unmute Toggle */}
           <button
             type="button"
             onClick={(e) => {

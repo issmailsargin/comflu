@@ -45,8 +45,8 @@ function normalizeCategory(raw) {
   if (/fashion|apparel|shoe|sneaker|bag|sunglass|jacket|clothing|watch|wearable/.test(lower)) {
     return 'Fashion';
   }
-  if (/home|living|kitchen|coffee|espresso|mug|tumbler|bottle|furniture|lamp|appliance/.test(lower)) {
-    return 'Home & Living';
+  if (/gadget|home|living|kitchen|coffee|espresso|mug|tumbler|bottle|furniture|lamp|appliance|smart/.test(lower)) {
+    return 'Gadgets';
   }
   return 'Tech';
 }
@@ -153,8 +153,8 @@ function normalizeScanOutput(parsed, grounded, sources) {
       ? ['Amazon', 'Sephora', 'Google Shopping', 'Walmart']
       : category === 'Fashion'
       ? ['Amazon', 'Google Shopping', 'eBay', 'Official Store']
-      : category === 'Home & Living'
-      ? ['Amazon', 'Walmart', 'Google Shopping', 'eBay']
+      : category === 'Gadgets'
+      ? ['Amazon', 'Best Buy', 'Google Shopping', 'eBay']
       : ['Amazon', 'Google Shopping', 'Walmart', 'eBay'];
 
   const usedStores = new Set();
@@ -190,6 +190,21 @@ function normalizeScanOutput(parsed, grounded, sources) {
       Math.min(7, Math.round(Number(item?.deliveryDays) || (retailers.length === 0 ? 1 : 2 + retailers.length)))
     );
 
+    const itemInStock = item?.inStock !== false;
+    const itemRating = Math.min(
+      5,
+      Math.max(4.2, Number(item?.rating) || Number((4.9 - retailers.length * 0.1).toFixed(1)))
+    );
+    const rawStockStatus = String(item?.stockStatus || '').trim();
+    const stockStatus =
+      rawStockStatus === 'In Stock' || rawStockStatus === 'Low Stock' || rawStockStatus === 'Out of Stock'
+        ? rawStockStatus
+        : !itemInStock
+        ? 'Out of Stock'
+        : retailers.length >= 3
+        ? 'Low Stock'
+        : 'In Stock';
+
     retailers.push({
       id: `scan-ret-${Date.now()}-${retailers.length}`,
       store,
@@ -204,10 +219,14 @@ function normalizeScanOutput(parsed, grounded, sources) {
             ? 'Compare Live Sellers'
             : '2-4 Business Days')
       ),
-      inStock: item?.inStock !== false,
+      inStock: itemInStock,
+      stockStatus,
       sellerName: String(item?.sellerName || `${store} Verified`),
-      rating: Math.min(5, Math.max(4.2, Number(item?.rating) || Number((4.9 - retailers.length * 0.1).toFixed(1)))),
+      sellerTrustScore: Math.min(99, Math.max(82, Math.round(itemRating * 19.6))),
+      rating: itemRating,
       reviewCount: Math.round(320 + retailers.length * 185),
+      isSponsored: Boolean(item?.isSponsored),
+      isAffiliate: Boolean(item?.isAffiliate),
       url: buildGuaranteedStoreUrl(store, searchQuery),
     });
   }
@@ -217,6 +236,7 @@ function normalizeScanOutput(parsed, grounded, sources) {
     if (usedStores.has(store)) continue;
     usedStores.add(store);
     const factor = retailers.length === 0 ? 1 : 1.03 + retailers.length * 0.03;
+    const fallbackRating = Number((4.8 - retailers.length * 0.1).toFixed(1));
     retailers.push({
       id: `scan-ret-${Date.now()}-${retailers.length}`,
       store,
@@ -230,8 +250,10 @@ function normalizeScanOutput(parsed, grounded, sources) {
           ? 'Live Price Index'
           : '2-4 Business Days',
       inStock: true,
+      stockStatus: retailers.length >= 3 ? 'Low Stock' : 'In Stock',
       sellerName: `${store} Verified`,
-      rating: Number((4.8 - retailers.length * 0.1).toFixed(1)),
+      sellerTrustScore: Math.min(99, Math.max(84, Math.round(fallbackRating * 19.5))),
+      rating: fallbackRating,
       reviewCount: 280 + retailers.length * 150,
       url: buildGuaranteedStoreUrl(store, searchQuery),
     });
@@ -301,6 +323,10 @@ function normalizeScanOutput(parsed, grounded, sources) {
         name: String(alt.name).trim(),
         brand: String(alt.brand || String(alt.name).split(/\s+/)[0] || 'Value Pick').trim(),
         price: safeAltPrice,
+        shippingCost: 0,
+        deliveryEstimate: '2-4 Business Days',
+        stockStatus: 'In Stock',
+        sellerTrustScore: 93,
         store: altStore,
         reason: String(
           alt.reason || 'Highly rated lower-cost alternative with similar everyday performance.'
@@ -444,7 +470,7 @@ RULES:
   "searchQuery": "Clean 3-6 word retailer search query",
   "brand": "Brand Name",
   "variant": "Color, capacity, or edition",
-  "category": "Tech | Beauty | Fashion | Home & Living",
+  "category": "Tech | Beauty | Fashion | Gadgets",
   "confidence": 92,
   "valueScore": 8.8,
   "trustRating": 95,
@@ -479,7 +505,7 @@ Return ONLY a valid raw JSON object (no markdown fences, no commentary) with thi
   "searchQuery": "Clean 3-6 word retailer search query",
   "brand": "Brand Name",
   "variant": "Color, capacity, or edition",
-  "category": "Tech | Beauty | Fashion | Home & Living",
+  "category": "Tech | Beauty | Fashion | Gadgets",
   "confidence": 96,
   "valueScore": 8.7,
   "trustRating": 95,

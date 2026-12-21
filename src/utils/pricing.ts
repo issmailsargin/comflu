@@ -2,6 +2,7 @@ import {
   BudgetAlternative,
   ReelCategory,
   SortOption,
+  StockStatus,
   StoreName,
   StoreOffer,
 } from '../types/commerce';
@@ -50,6 +51,28 @@ export function sortOffers(
     if (diff !== 0) return diff;
     return a.deliveryDays - b.deliveryDays;
   });
+}
+
+export function getStockStatus(offer: {
+  inStock?: boolean;
+  stockCount?: number;
+  stockStatus?: StockStatus;
+}): StockStatus {
+  if (offer.stockStatus) return offer.stockStatus;
+  if (offer.inStock === false) return 'Out of Stock';
+  if (typeof offer.stockCount === 'number' && offer.stockCount <= 5) return 'Low Stock';
+  return 'In Stock';
+}
+
+export function getSellerTrustScore(offer: {
+  sellerTrustScore?: number;
+  rating?: number;
+}): number {
+  if (typeof offer.sellerTrustScore === 'number' && offer.sellerTrustScore > 0) {
+    return Math.min(99, Math.max(60, Math.round(offer.sellerTrustScore)));
+  }
+  const rating = typeof offer.rating === 'number' ? offer.rating : 4.7;
+  return Math.min(99, Math.max(75, Math.round(rating * 19.5)));
 }
 
 export function formatUSD(amount: number): string {
@@ -148,8 +171,8 @@ export function getRetailersForCategory(category: ReelCategory): StoreName[] {
       return ['Sephora', 'Amazon', 'Target', 'Walmart'];
     case 'Fashion':
       return ['Nike', 'Amazon', 'eBay', 'Target'];
-    case 'Home & Living':
-      return ['Amazon', 'Target', 'Walmart', 'eBay'];
+    case 'Gadgets':
+      return ['Amazon', 'Best Buy', 'Target', 'eBay'];
     case 'Tech':
     default:
       return ['Amazon', 'Best Buy', 'Walmart', 'eBay'];
@@ -168,24 +191,29 @@ export function generateStoreOffersForPrice(
   const deliveries = [
     { days: 1, label: 'Prime 1-Day Delivery', shipping: 0 },
     { days: 2, label: 'Free 2-Day Shipping', shipping: 0 },
-    { days: 3, label: '2–3 Business Days', shipping: 0 },
-    { days: 4, label: '3–4 Business Days', shipping: 6 },
+    { days: 3, label: '2-3 Business Days', shipping: 0 },
+    { days: 4, label: '3-4 Business Days', shipping: 6 },
   ];
 
-  return stores.map((store, idx) => ({
-    id: `${seedId}-${store.toLowerCase().replace(/\s+/g, '')}`,
-    store,
-    price: Math.max(9, Math.round(safeBase * multipliers[idx])),
-    shippingCost: deliveries[idx].shipping,
-    deliveryDays: deliveries[idx].days,
-    deliveryEstimate: deliveries[idx].label,
-    inStock: true,
-    stockCount: 8 + (idx * 5) % 14,
-    sellerName: `${store} Official`,
-    rating: Number((4.9 - idx * 0.1).toFixed(1)),
-    reviewCount: 420 + idx * 195,
-    url: buildStoreSearchUrl(store, productName),
-  }));
+  return stores.map((store, idx) => {
+    const stockCount = 8 + ((idx * 5) % 14);
+    return {
+      id: `${seedId}-${store.toLowerCase().replace(/\s+/g, '')}`,
+      store,
+      price: Math.max(9, Math.round(safeBase * multipliers[idx])),
+      shippingCost: deliveries[idx].shipping,
+      deliveryDays: deliveries[idx].days,
+      deliveryEstimate: deliveries[idx].label,
+      inStock: true,
+      stockCount,
+      stockStatus: stockCount <= 5 ? 'Low Stock' : 'In Stock',
+      sellerName: `${store} Official`,
+      sellerTrustScore: 97 - idx * 2,
+      rating: Number((4.9 - idx * 0.1).toFixed(1)),
+      reviewCount: 420 + idx * 195,
+      url: buildStoreSearchUrl(store, productName),
+    };
+  });
 }
 
 export function generateBudgetAlternatives(
@@ -203,6 +231,10 @@ export function generateBudgetAlternatives(
       name: `${prefix} Essential Value Edition`,
       brand: 'Value Pick',
       price: Math.max(12, Math.round(safeBase * 0.58)),
+      shippingCost: 0,
+      deliveryEstimate: 'Free 2-Day Shipping',
+      stockStatus: 'In Stock',
+      sellerTrustScore: 94,
       store: stores[0],
       reason: 'High-rated everyday alternative delivering similar core performance for less',
       url: buildStoreSearchUrl(stores[0], `${productName} budget alternative`),
@@ -212,6 +244,10 @@ export function generateBudgetAlternatives(
       name: `${prefix} Compact Series`,
       brand: 'Smart Save',
       price: Math.max(15, Math.round(safeBase * 0.72)),
+      shippingCost: 0,
+      deliveryEstimate: '2-4 Business Days',
+      stockStatus: 'Low Stock',
+      sellerTrustScore: 91,
       store: stores[1],
       reason: 'Free shipping and strong verified buyer satisfaction under the flagship price',
       url: buildStoreSearchUrl(stores[1], `${productName} dupe`),

@@ -13,10 +13,10 @@ const COVERS: Array<{ label: string; category: ReelCategory; url: string }> = [
   { label: 'Tech', category: 'Tech', url: MEDIA_ASSETS.studioHeadphones },
   { label: 'Beauty', category: 'Beauty', url: MEDIA_ASSETS.cosmeticsLight },
   { label: 'Fashion', category: 'Fashion', url: MEDIA_ASSETS.fashionLight },
-  { label: 'Home & Living', category: 'Home & Living', url: MEDIA_ASSETS.espressoBar },
+  { label: 'Gadgets', category: 'Gadgets', url: MEDIA_ASSETS.espressoBar },
 ];
 
-const REEL_CATEGORIES: ReelCategory[] = ['Tech', 'Beauty', 'Fashion', 'Home & Living'];
+const REEL_CATEGORIES: ReelCategory[] = ['Tech', 'Beauty', 'Fashion', 'Gadgets'];
 
 export const SimplePostView: React.FC = () => {
   const { publishVideoPost, pushToast } = useComflu();
@@ -120,6 +120,7 @@ export const SimplePostView: React.FC = () => {
       title: title.trim() || cleanProduct,
       caption: 'Tap the product frame or hit View Deal to jump straight to the verified lowest price.',
       category,
+      channelName: 'You',
       creatorName: 'You',
       creatorHandle: '@comflu_creator',
       creatorVerified: true,

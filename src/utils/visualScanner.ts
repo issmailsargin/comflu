@@ -1,4 +1,4 @@
-import { CameraScanResult, ReelCategory, StoreName, StoreOffer } from '../types/commerce';
+import { CameraScanResult, ReelCategory, StockStatus, StoreName, StoreOffer } from '../types/commerce';
 import { buildStoreSearchUrl } from './pricing';
 
 export type ScanOutcome =
@@ -205,7 +205,7 @@ function normalizeCategory(raw: unknown): ReelCategory {
   const s = String(raw || '').toLowerCase();
   if (/beauty|skin|serum|cosmetic|perfume|makeup/.test(s)) return 'Beauty';
   if (/fashion|shoe|sneaker|bag|sunglass|jacket|watch/.test(s)) return 'Fashion';
-  if (/home|living|kitchen|coffee|espresso|tumbler|bottle|lamp/.test(s)) return 'Home & Living';
+  if (/gadget|home|living|kitchen|coffee|espresso|tumbler|bottle|lamp|smart/.test(s)) return 'Gadgets';
   return 'Tech';
 }
 
@@ -227,13 +227,13 @@ async function callDirectGeminiIfStaticHost(
     const base64Data = match ? match[2] : payload.imageBase64;
     parts.push({ inline_data: { mime_type: mimeType, data: base64Data } });
     parts.push({
-      text: `Identify the exact commercial product in this image and return ONLY a raw JSON object (no markdown) with fields: productFound (boolean), productName, brand, variant, category (Tech|Beauty|Fashion|Home & Living), confidence (0-100), valueScore (1-10), trustRating (70-99), observedDetails, worthItSummary (1 sentence), bestPrice (number in USD), retailers (array of 3-4 objects: store, price, shippingCost, deliveryDays, deliveryEstimate, rating), alternatives (array of 1-3 objects: name, brand, price, store, reason). ${
+      text: `Identify the exact commercial product in this image and return ONLY a raw JSON object (no markdown) with fields: productFound (boolean), productName, brand, variant, category (Tech|Beauty|Fashion|Gadgets), confidence (0-100), valueScore (1-10), trustRating (70-99), observedDetails, worthItSummary (1 sentence), bestPrice (number in USD), retailers (array of 3-4 objects: store, price, shippingCost, deliveryDays, deliveryEstimate, rating), alternatives (array of 1-3 objects: name, brand, price, store, reason). ${
         payload.barcode ? `Barcode: ${payload.barcode}` : ''
       } ${payload.hint ? `Hint: ${payload.hint}` : ''}`,
     });
   } else if (payload.query) {
     parts.push({
-      text: `Find current US retail prices for "${payload.query}". Return ONLY a raw JSON object (no markdown) with fields: productFound (true), productName, brand, variant, category (Tech|Beauty|Fashion|Home & Living), confidence (96), valueScore (1-10), trustRating (70-99), observedDetails, worthItSummary (1 sentence), bestPrice (number in USD), retailers (array of 3-4 objects: store, price, shippingCost, deliveryDays, deliveryEstimate, rating), alternatives (array of 1-3 objects: name, brand, price, store, reason).`,
+      text: `Find current US retail prices for "${payload.query}". Return ONLY a raw JSON object (no markdown) with fields: productFound (true), productName, brand, variant, category (Tech|Beauty|Fashion|Gadgets), confidence (96), valueScore (1-10), trustRating (70-99), observedDetails, worthItSummary (1 sentence), bestPrice (number in USD), retailers (array of 3-4 objects: store, price, shippingCost, deliveryDays, deliveryEstimate, rating), alternatives (array of 1-3 objects: name, brand, price, store, reason).`,
     });
   }
 
@@ -325,9 +325,12 @@ async function callDirectGeminiIfStaticHost(
   const rawRetailers = Array.isArray(parsed.retailers) ? parsed.retailers : [];
   const offers: StoreOffer[] = rawRetailers
     .slice(0, 4)
-    .map((r: any, idx: number) => {
+    .map((r: any, idx: number): StoreOffer => {
       const store = normalizeStore(r?.store, idx);
       const price = Math.max(5, Number(r?.price) || Number(parsed.bestPrice) || 79);
+      const rating = Math.min(5, Math.max(4.2, Number(r?.rating) || 4.7));
+      const inStock = r?.inStock !== false;
+      const stockStatus: StockStatus = inStock ? (idx >= 3 ? 'Low Stock' : 'In Stock') : 'Out of Stock';
       return {
         id: `direct-ret-${Date.now()}-${idx}`,
         store,
@@ -335,9 +338,11 @@ async function callDirectGeminiIfStaticHost(
         shippingCost: Math.max(0, Number(r?.shippingCost) || 0),
         deliveryDays: Math.max(1, Math.round(Number(r?.deliveryDays) || 2)),
         deliveryEstimate: String(r?.deliveryEstimate || '2-4 Business Days'),
-        inStock: r?.inStock !== false,
+        inStock,
+        stockStatus,
         sellerName: `${store} Verified`,
-        rating: Math.min(5, Math.max(4.2, Number(r?.rating) || 4.7)),
+        sellerTrustScore: Math.min(99, Math.max(82, Math.round(rating * 19.6))),
+        rating,
         reviewCount: 410 + idx * 140,
         url: buildStoreSearchUrl(store, productName),
       };

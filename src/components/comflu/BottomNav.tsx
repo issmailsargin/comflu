@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlaySquare, ScanLine, PlusSquare, ShoppingBag } from 'lucide-react';
+import { PlaySquare, ScanLine, ShoppingBag } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import { BottomTab } from '../../types/commerce';
 
@@ -20,18 +20,13 @@ export const BottomNav: React.FC = () => {
     },
     {
       id: 'camera',
-      label: 'AI Scan',
+      label: 'Visual Scan',
       icon: <ScanLine className="h-[20px] w-[20px]" />,
       highlight: true,
     },
     {
-      id: 'post',
-      label: 'Create',
-      icon: <PlusSquare className="h-[20px] w-[20px]" />,
-    },
-    {
       id: 'bag',
-      label: 'Bag',
+      label: 'Saved Bag',
       icon: <ShoppingBag className="h-[20px] w-[20px]" />,
       badge: bagCount,
     },
@@ -42,7 +37,7 @@ export const BottomNav: React.FC = () => {
       aria-label="Bottom navigation"
       className="z-40 shrink-0 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.04)] backdrop-blur-xl"
     >
-      <div className="mx-auto grid h-[66px] max-w-md grid-cols-4 items-center px-2">
+      <div className="mx-auto grid h-[64px] max-w-md grid-cols-3 items-center px-2">
         {tabs.map((tab) => {
           const active = state.activeTab === tab.id;
           return (

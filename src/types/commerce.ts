@@ -10,13 +10,15 @@ export type StoreName =
   | 'Walmart'
   | 'Official Store';
 
-export type CategoryFilter = 'All' | 'Tech' | 'Beauty' | 'Fashion' | 'Home & Living';
+export type CategoryFilter = 'All' | 'Tech' | 'Beauty' | 'Fashion' | 'Gadgets';
 
 export type ReelCategory = Exclude<CategoryFilter, 'All'>;
 
 export type SortOption = 'lowest-price' | 'fastest-delivery';
 
-export type BottomTab = 'reels' | 'camera' | 'post' | 'bag';
+export type BottomTab = 'reels' | 'camera' | 'bag';
+
+export type StockStatus = 'In Stock' | 'Low Stock' | 'Out of Stock';
 
 export interface StoreOffer {
   id: string;
@@ -27,9 +29,13 @@ export interface StoreOffer {
   deliveryEstimate: string;
   inStock: boolean;
   stockCount?: number;
+  stockStatus?: StockStatus;
   sellerName: string;
+  sellerTrustScore?: number;
   rating: number;
   reviewCount: number;
+  isSponsored?: boolean;
+  isAffiliate?: boolean;
   url: string;
 }
 
@@ -38,8 +44,14 @@ export interface BudgetAlternative {
   name: string;
   brand: string;
   price: number;
+  shippingCost?: number;
+  deliveryEstimate?: string;
+  stockStatus?: StockStatus;
+  sellerTrustScore?: number;
   store: StoreName;
   reason: string;
+  isSponsored?: boolean;
+  isAffiliate?: boolean;
   url: string;
 }
 
@@ -90,16 +102,50 @@ export interface VideoComment {
   likedByMe?: boolean;
 }
 
+export interface RealVideoFeedItem {
+  id: string;
+  title: string;
+  caption: string;
+  channelName: string;
+  channelHandle: string;
+  category: ReelCategory;
+  youtubeVideoId: string;
+  previewImageUrl: string;
+  viewsCount: number;
+  likesCount: number;
+  createdAt: string;
+  productTag: {
+    id: string;
+    name: string;
+    brand: string;
+    variant: string;
+    description: string;
+    focalPoint?: string;
+    confidence: number;
+    valueScore: number;
+    trustRating: number;
+    worthBreakdown: WorthBreakdown;
+    priceHistory30d: number[];
+    hotspot: ProductHotspot;
+    specs: string[];
+    offers: StoreOffer[];
+    alternatives: BudgetAlternative[];
+  };
+  comments: VideoComment[];
+}
+
 export interface VideoPost {
   id: string;
   title: string;
   caption: string;
   category: ReelCategory;
+  channelName: string;
   creatorName: string;
   creatorHandle: string;
   creatorVerified: boolean;
   creatorBio?: string;
   creatorFollowers?: number;
+  youtubeVideoId?: string;
   videoUrl?: string;
   posterUrl: string;
   duration: number;
@@ -124,6 +170,8 @@ export interface BagItem {
   price: number;
   shippingCost: number;
   deliveryEstimate: string;
+  stockStatus?: StockStatus;
+  sellerTrustScore?: number;
   url: string;
   addedAt: string;
   priceUpdatedAt?: string;

@@ -8,11 +8,9 @@ import {
   ShieldCheck,
   X,
   AlertCircle,
-  Truck,
   Flashlight,
   FlashlightOff,
   RotateCcw,
-  Star,
   Check,
   Tag,
   Search,
@@ -20,6 +18,9 @@ import {
   TrendingDown,
   Clock,
   Globe,
+  Link2,
+  ScanLine,
+  Tv,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import {
@@ -27,6 +28,8 @@ import {
   formatUpdatedTimestamp,
   getBestOffer,
   getMaxSavings,
+  getSellerTrustScore,
+  getStockStatus,
   getTotalPrice,
 } from '../../utils/pricing';
 import {
@@ -35,8 +38,16 @@ import {
   compressVideoFrameToDataUrl,
   scanProductFromImage,
 } from '../../utils/visualScanner';
+import {
+  buildYouTubeEmbedUrl,
+  buildYouTubeThumbnailUrl,
+  describeLinkSource,
+  extractYouTubeVideoId,
+  isLikelyUrl,
+} from '../../utils/youtube';
 import { CameraScanResult } from '../../types/commerce';
 import { PriceHistorySparkline } from './PriceHistorySparkline';
+import { ProductMatchCard } from './ProductMatchCard';
 
 const RECENT_SCANS_KEY = 'comflu_recent_scans_en_v5';
 
@@ -49,6 +60,48 @@ interface FocusPoint {
   x: number;
   y: number;
   pulseKey: number;
+}
+
+type PendingPreview =
+  | {
+      type: 'image';
+      imageDataUrl: string;
+      sourceLabel: string;
+      hint: string;
+    }
+  | {
+      type: 'youtube';
+      url: string;
+      videoId: string;
+      hint: string;
+    }
+  | {
+      type: 'link';
+      url: string;
+      sourceLabel: string;
+      hostname: string;
+      isImageUrl: boolean;
+      hint: string;
+    };
+
+function extractReadableSlugFromUrl(rawUrl: string): string {
+  try {
+    const normalized = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const parsed = new URL(normalized);
+    const segments = parsed.pathname
+      .split('/')
+      .filter((s) => s.length > 2 && !/^(dp|gp|product|p|s|watch|shorts|reel|reels|video)$/i.test(s));
+    const best = segments.find((s) => /[a-zA-Z]{3,}/.test(s) && !/^B0[A-Z0-9]{8}$/i.test(s));
+    if (!best) return '';
+    return decodeURIComponent(best)
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/[-_+]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80);
+  } catch {
+    return '';
+  }
 }
 
 export const CameraScannerView: React.FC = () => {
@@ -75,12 +128,17 @@ export const CameraScannerView: React.FC = () => {
   // Tap-to-focus reticle position
   const [focusPoint, setFocusPoint] = useState<FocusPoint>({ x: 50, y: 44, pulseKey: 0 });
 
+  // Pre-scan live preview state (image / YouTube Shorts / pasted URL)
+  const [pendingPreview, setPendingPreview] = useState<PendingPreview | null>(null);
+  const [youtubePreviewFailed, setYoutubePreviewFailed] = useState(false);
+  const [linkInput, setLinkInput] = useState('');
+
   // Scan execution state
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [scanPhaseIdx, setScanPhaseIdx] = useState(0);
   const [scanError, setScanError] = useState<string | null>(null);
   const [previewSnapshot, setPreviewSnapshot] = useState<string | null>(null);
-  const [resultTab, setResultTab] = useState<'stores' | 'dupes'>('stores');
+  const [resultTab, setResultTab] = useState<'exact' | 'similar'>('exact');
   const [shutterFlash, setShutterFlash] = useState(false);
   const [refineQuery, setRefineQuery] = useState('');
   const [isRefining, setIsRefining] = useState(false);
@@ -136,7 +194,7 @@ export const CameraScannerView: React.FC = () => {
       setCameraError(null);
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setCameraError('Use Take Photo or Upload Photo below to scan any product instantly.');
+        setCameraError('Use Take Photo, Upload Photo, or Paste Link below to scan any product.');
         return;
       }
 
@@ -194,7 +252,7 @@ export const CameraScannerView: React.FC = () => {
         }
       } catch {
         if (!active) return;
-        setCameraError('Camera preview is off. Tap Take Photo or Upload Photo below to scan.');
+        setCameraError('Camera preview is off. Take or upload a photo, or paste a video link.');
       }
     }
 
@@ -251,7 +309,7 @@ export const CameraScannerView: React.FC = () => {
   };
 
   const handleTapToFocus = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (isAnalyzing || state.cameraResult) return;
+    if (isAnalyzing || state.cameraResult || pendingPreview) return;
     const rect = viewfinderRef.current?.getBoundingClientRect();
     if (!rect) return;
     const x = Math.max(14, Math.min(86, ((e.clientX - rect.left) / rect.width) * 100));
@@ -275,7 +333,7 @@ export const CameraScannerView: React.FC = () => {
     setIsAnalyzing(true);
     setScanError(null);
     setPreviewSnapshot(compressedDataUrl);
-    setResultTab('stores');
+    setResultTab('exact');
     setRefineQuery('');
     setVerifiedByUser(false);
 
@@ -284,11 +342,12 @@ export const CameraScannerView: React.FC = () => {
     setIsAnalyzing(false);
 
     if (outcome.ok && 'result' in outcome) {
+      setPendingPreview(null);
       setCameraResult(outcome.result);
       persistRecentScan(outcome.result);
       const cheapest = getBestOffer(outcome.result.offers);
       pushToast(
-        `AI Visual Scan · ${outcome.result.brand}`,
+        `AI Match · ${outcome.result.brand}`,
         cheapest
           ? `${outcome.result.name} · ${formatUSD(getTotalPrice(cheapest))}`
           : outcome.result.name,
@@ -299,6 +358,124 @@ export const CameraScannerView: React.FC = () => {
       if (outcome.detectedBarcode) {
         setRefineQuery(outcome.detectedBarcode);
       }
+    }
+  };
+
+  const handleLinkInputChange = (value: string) => {
+    setLinkInput(value);
+    setScanError(null);
+
+    const ytId = extractYouTubeVideoId(value);
+    if (ytId) {
+      setYoutubePreviewFailed(false);
+      setPendingPreview({
+        type: 'youtube',
+        url: value.trim(),
+        videoId: ytId,
+        hint: '',
+      });
+    }
+  };
+
+  const handlePrepareLinkPreview = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = linkInput.trim();
+    if (!cleaned) return;
+    setScanError(null);
+
+    const ytId = extractYouTubeVideoId(cleaned);
+    if (ytId) {
+      setYoutubePreviewFailed(false);
+      setPendingPreview({
+        type: 'youtube',
+        url: cleaned,
+        videoId: ytId,
+        hint: '',
+      });
+      return;
+    }
+
+    if (isLikelyUrl(cleaned)) {
+      const meta = describeLinkSource(cleaned);
+      setPendingPreview({
+        type: 'link',
+        url: cleaned,
+        sourceLabel: meta.label,
+        hostname: meta.hostname,
+        isImageUrl: meta.isImageUrl,
+        hint: extractReadableSlugFromUrl(cleaned),
+      });
+      return;
+    }
+
+    // Plain product search text
+    void handleSearchByQuery(cleaned, previewSnapshot || '');
+  };
+
+  const handleStartPendingScan = async () => {
+    if (!pendingPreview || isAnalyzing) return;
+
+    if (pendingPreview.type === 'image') {
+      await identifyImageBase64(pendingPreview.imageDataUrl, pendingPreview.hint);
+      return;
+    }
+
+    if (pendingPreview.type === 'youtube') {
+      const queryToRun = pendingPreview.hint.trim();
+      if (!queryToRun) {
+        setScanError('Enter the product name or model shown in this video to compare live prices.');
+        return;
+      }
+      await handleSearchByQuery(
+        queryToRun,
+        buildYouTubeThumbnailUrl(pendingPreview.videoId),
+        'manual'
+      );
+      return;
+    }
+
+    if (pendingPreview.type === 'link') {
+      const queryToRun = pendingPreview.hint.trim();
+      if (!queryToRun) {
+        setScanError('Enter the product name or model from this link to compare live prices.');
+        return;
+      }
+      await handleSearchByQuery(
+        queryToRun,
+        pendingPreview.isImageUrl ? pendingPreview.url : '',
+        'manual'
+      );
+    }
+  };
+
+  const handleSearchByQuery = async (
+    queryText: string,
+    snapshotUrl: string,
+    via: CameraScanResult['detectedVia'] = 'manual'
+  ) => {
+    const cleaned = queryText.trim();
+    if (!cleaned || isAnalyzing || isRefining) return;
+
+    setIsAnalyzing(true);
+    setScanError(null);
+    setResultTab('exact');
+
+    try {
+      const outcome = await analyzeProductByQuery(cleaned, snapshotUrl, via);
+      if (outcome.ok && 'result' in outcome) {
+        setPendingPreview(null);
+        setPreviewSnapshot(snapshotUrl || null);
+        setCameraResult(outcome.result);
+        persistRecentScan(outcome.result);
+        setRefineQuery('');
+        setLinkInput('');
+        setVerifiedByUser(true);
+        pushToast(`Best Price Found · ${outcome.result.brand}`, outcome.result.name, 'emerald');
+      } else if ('error' in outcome) {
+        setScanError(outcome.error);
+      }
+    } finally {
+      setIsAnalyzing(false);
     }
   };
 
@@ -314,6 +491,7 @@ export const CameraScannerView: React.FC = () => {
         state.cameraResult?.capturedImageUrl || previewSnapshot || ''
       );
       if (outcome.ok && 'result' in outcome) {
+        setPendingPreview(null);
         setCameraResult(outcome.result);
         persistRecentScan(outcome.result);
         setRefineQuery('');
@@ -366,7 +544,13 @@ export const CameraScannerView: React.FC = () => {
       return;
     }
 
-    identifyImageBase64(capture.dataUrl);
+    setScanError(null);
+    setPendingPreview({
+      type: 'image',
+      imageDataUrl: capture.dataUrl,
+      sourceLabel: 'Captured Camera Frame',
+      hint: '',
+    });
   };
 
   const handleFileInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -376,7 +560,13 @@ export const CameraScannerView: React.FC = () => {
 
     try {
       const compressed = await compressImageToDataUrl(file, 800, 0.75);
-      await identifyImageBase64(compressed);
+      setScanError(null);
+      setPendingPreview({
+        type: 'image',
+        imageDataUrl: compressed,
+        sourceLabel: file.name ? `Photo · ${file.name}` : 'Uploaded Photo Preview',
+        hint: '',
+      });
     } catch (err) {
       setScanError(
         err instanceof Error
@@ -388,6 +578,8 @@ export const CameraScannerView: React.FC = () => {
 
   const handleResetScan = () => {
     setCameraResult(null);
+    setPendingPreview(null);
+    setYoutubePreviewFailed(false);
     setPreviewSnapshot(null);
     setScanError(null);
     setVerifiedByUser(false);
@@ -435,7 +627,7 @@ export const CameraScannerView: React.FC = () => {
           />
 
           {/* Frozen Captured Frame Overlay */}
-          {previewSnapshot && (isAnalyzing || result || scanError) && (
+          {previewSnapshot && (isAnalyzing || result || scanError) && !pendingPreview && (
             <img
               src={previewSnapshot}
               alt="Scanned product preview"
@@ -445,7 +637,7 @@ export const CameraScannerView: React.FC = () => {
           )}
 
           {/* Softbox Screen Fill-Light Bezel */}
-          {fillLightActive && !result && (
+          {fillLightActive && !result && !pendingPreview && (
             <div className="pointer-events-none absolute inset-0 z-[4] border-[14px] border-white/95 shadow-[inset_0_0_52px_rgba(255,255,255,0.85)] transition-opacity duration-200" />
           )}
 
@@ -455,72 +647,98 @@ export const CameraScannerView: React.FC = () => {
           )}
 
           {/* Contrast Scrims */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-28 bg-gradient-to-b from-slate-950/60 via-slate-950/20 to-transparent" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-64 bg-gradient-to-t from-slate-950/88 via-slate-950/45 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-32 bg-gradient-to-b from-slate-950/65 via-slate-950/22 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-64 bg-gradient-to-t from-slate-950/90 via-slate-950/48 to-transparent" />
 
           {/* Cobalt Optical Sweep Beam while Analyzing */}
           {isAnalyzing && (
-            <div className="pointer-events-none absolute inset-0 z-[12] overflow-hidden bg-slate-950/30">
+            <div className="pointer-events-none absolute inset-0 z-[12] overflow-hidden bg-slate-950/35">
               <div className="animate-scan-beam h-24 w-full border-b-2 border-blue-400 bg-gradient-to-b from-transparent via-blue-500/35 to-transparent shadow-[0_8px_28px_rgba(37,99,235,0.55)]" />
             </div>
           )}
 
-          {/* Top Floating Controls */}
+          {/* Top Floating Controls + Paste Video/Product Link Bar */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2.5 px-4 pt-4"
+            className="absolute inset-x-0 top-0 z-20 space-y-2 px-4 pt-3.5"
           >
-            <div className="min-w-0 rounded-2xl border border-white/80 bg-white/94 px-3.5 py-1.5 shadow-md backdrop-blur-md">
-              <h1 className="font-display text-xs font-bold tracking-tight text-slate-950">
-                AI Visual Scan
-              </h1>
-              <p className="text-[10px] font-medium text-slate-500">
-                {torchOn
-                  ? hardwareTorchSupported
-                    ? 'Flashlight on · Center the product'
-                    : 'Fill light on · Center the product'
-                  : 'Real AI recognition · Live US retailer prices'}
-              </p>
-            </div>
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="min-w-0 rounded-2xl border border-white/80 bg-white/95 px-3.5 py-1.5 shadow-md backdrop-blur-md">
+                <h1 className="font-display text-xs font-bold tracking-tight text-slate-950">
+                  Visual Scan &amp; Link Finder
+                </h1>
+                <p className="text-[10px] font-medium text-slate-500">
+                  {torchOn
+                    ? hardwareTorchSupported
+                      ? 'Flashlight on · Center the item'
+                      : 'Fill light on · Center the item'
+                    : 'Snap a photo, upload, or paste any video URL'}
+                </p>
+              </div>
 
-            {!result && (
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleToggleFlashlight}
-                  aria-label={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
-                  aria-pressed={torchOn}
-                  className={`flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 active:scale-95 ${
-                    torchOn
-                      ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.55)]'
-                      : 'border-white/85 bg-white/92 text-slate-800 hover:bg-white'
-                  }`}
-                >
-                  {torchOn ? (
-                    <Flashlight className="h-[18px] w-[18px]" />
-                  ) : (
-                    <FlashlightOff className="h-[18px] w-[18px]" />
-                  )}
-                </button>
-
-                {cameraReady && (
+              {!result && (
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
-                    }
-                    aria-label="Flip camera"
-                    className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 hover:bg-white active:scale-95"
+                    onClick={handleToggleFlashlight}
+                    aria-label={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
+                    aria-pressed={torchOn}
+                    className={`flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 active:scale-95 ${
+                      torchOn
+                        ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.55)]'
+                        : 'border-white/85 bg-white/92 text-slate-800 hover:bg-white'
+                    }`}
                   >
-                    <RefreshCw className="h-[18px] w-[18px]" />
+                    {torchOn ? (
+                      <Flashlight className="h-[18px] w-[18px]" />
+                    ) : (
+                      <FlashlightOff className="h-[18px] w-[18px]" />
+                    )}
                   </button>
-                )}
-              </div>
+
+                  {cameraReady && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
+                      }
+                      aria-label="Flip camera"
+                      className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 hover:bg-white active:scale-95"
+                    >
+                      <RefreshCw className="h-[18px] w-[18px]" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Paste Link / Search Bar */}
+            {!result && !pendingPreview && (
+              <form onSubmit={handlePrepareLinkPreview} className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Link2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-blue-600" />
+                  <input
+                    type="text"
+                    value={linkInput}
+                    onChange={(e) => handleLinkInputChange(e.target.value)}
+                    placeholder="Paste YouTube Shorts, Reels URL, or product..."
+                    aria-label="Paste video or product link"
+                    className="h-11 min-h-[44px] w-full rounded-2xl border border-white/85 bg-white/95 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 shadow-md outline-none backdrop-blur-md focus:border-blue-500"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={!linkInput.trim() || isAnalyzing}
+                  className="h-11 min-h-[44px] shrink-0 rounded-2xl bg-slate-950 px-3.5 text-xs font-semibold text-white shadow-md transition-all hover:bg-blue-600 active:scale-95 disabled:opacity-45"
+                >
+                  Preview
+                </button>
+              </form>
             )}
           </div>
 
-          {/* Interactive Optical Focus Reticle */}
-          {!result && (
+          {/* Interactive Optical Focus Reticle (only when no preview/result overlay is active) */}
+          {!result && !pendingPreview && (
             <div className="pointer-events-none absolute inset-0 z-10">
               <div
                 key={focusPoint.pulseKey}
@@ -586,7 +804,7 @@ export const CameraScannerView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Live Scanning Progress OR Honest Error State OR Manual Search */}
+              {/* Camera Off Prompt OR Scan Error */}
               <div className="absolute inset-x-4 bottom-40 flex flex-col items-center gap-2.5">
                 {isAnalyzing && (
                   <div className="animate-card-enter flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-white/96 px-4 py-3 text-xs font-semibold text-slate-900 shadow-2xl backdrop-blur-xl">
@@ -596,24 +814,8 @@ export const CameraScannerView: React.FC = () => {
                 )}
 
                 {cameraError && !isAnalyzing && !previewSnapshot && !scanError && (
-                  <div className="animate-card-enter pointer-events-auto w-full max-w-xs space-y-2.5 rounded-2xl border border-white/85 bg-white/95 p-3.5 text-center shadow-xl backdrop-blur-xl">
+                  <div className="animate-card-enter pointer-events-auto w-full max-w-xs rounded-2xl border border-white/85 bg-white/95 p-3.5 text-center shadow-xl backdrop-blur-xl">
                     <p className="text-xs leading-relaxed text-slate-700">{cameraError}</p>
-                    <form onSubmit={handleRefineProduct} className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={refineQuery}
-                        onChange={(e) => setRefineQuery(e.target.value)}
-                        placeholder="Or type a product name..."
-                        className="h-11 min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!refineQuery.trim() || isRefining}
-                        className="h-11 min-h-[44px] rounded-xl bg-slate-950 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-600 disabled:opacity-40"
-                      >
-                        {isRefining ? '...' : 'Compare'}
-                      </button>
-                    </form>
                   </div>
                 )}
 
@@ -670,8 +872,191 @@ export const CameraScannerView: React.FC = () => {
             </div>
           )}
 
+          {/* LIVE MEDIA / LINK PREVIEW CARD BEFORE SCANNING BEGINS */}
+          {pendingPreview && !result && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-fade-in absolute inset-0 z-25 flex flex-col justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+            >
+              <div className="animate-card-enter mx-auto w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+                {/* Preview Header */}
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold tracking-wider text-blue-600 uppercase">
+                      Ready to Scan · Live Preview
+                    </p>
+                    <p className="truncate text-xs font-bold text-slate-950">
+                      {pendingPreview.type === 'image'
+                        ? pendingPreview.sourceLabel
+                        : pendingPreview.type === 'youtube'
+                        ? 'YouTube Shorts / Video Preview'
+                        : pendingPreview.sourceLabel}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetScan}
+                    aria-label="Clear preview"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-950"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Live Media Stage */}
+                <div className="bg-slate-100">
+                  {pendingPreview.type === 'image' && (
+                    <div className="relative h-52 w-full overflow-hidden">
+                      <img
+                        src={pendingPreview.imageDataUrl}
+                        alt="Captured preview"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-contain bg-slate-50"
+                      />
+                    </div>
+                  )}
+
+                  {pendingPreview.type === 'youtube' && (
+                    <div className="relative aspect-video w-full bg-slate-950">
+                      {!youtubePreviewFailed ? (
+                        <iframe
+                          src={buildYouTubeEmbedUrl(pendingPreview.videoId)}
+                          title="YouTube video preview"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          referrerPolicy="strict-origin-when-cross-origin"
+                          onError={() => setYoutubePreviewFailed(true)}
+                          className="h-full w-full border-0"
+                        />
+                      ) : (
+                        <div className="relative flex h-full w-full items-center justify-center">
+                          <img
+                            src={buildYouTubeThumbnailUrl(pendingPreview.videoId)}
+                            alt="YouTube thumbnail preview"
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute inline-flex items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-900 shadow">
+                            <Tv className="h-3.5 w-3.5 text-blue-600" />
+                            Video Preview Loaded
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {pendingPreview.type === 'link' && (
+                    <div className="p-4">
+                      {pendingPreview.isImageUrl ? (
+                        <img
+                          src={pendingPreview.url}
+                          alt="Linked product preview"
+                          referrerPolicy="no-referrer"
+                          className="h-44 w-full rounded-2xl border border-slate-200 bg-white object-contain"
+                        />
+                      ) : (
+                        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                            <Link2 className="h-5 w-5" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-950">
+                              {pendingPreview.sourceLabel}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-500">
+                              {pendingPreview.hostname}
+                            </p>
+                          </div>
+                          <a
+                            href={
+                              /^https?:\/\//i.test(pendingPreview.url)
+                                ? pendingPreview.url
+                                : `https://${pendingPreview.url}`
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            aria-label="Open source link"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Hint / Product Name Field + Scan CTA */}
+                <div className="space-y-3 p-4">
+                  <div>
+                    <label
+                      htmlFor="pending-scan-hint"
+                      className="block text-[11px] font-semibold text-slate-600"
+                    >
+                      {pendingPreview.type === 'image'
+                        ? 'Optional brand or model hint'
+                        : 'Product shown in this video or link'}
+                    </label>
+                    <input
+                      id="pending-scan-hint"
+                      type="text"
+                      value={pendingPreview.hint}
+                      onChange={(e) =>
+                        setPendingPreview((prev) =>
+                          prev ? { ...prev, hint: e.target.value } : null
+                        )
+                      }
+                      placeholder={
+                        pendingPreview.type === 'image'
+                          ? 'e.g. Sony WH-1000XM5 (optional)'
+                          : 'Enter product name (e.g. Keychron Q1 Pro)...'
+                      }
+                      className="mt-1 h-11 min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+                    />
+                  </div>
+
+                  {scanError && (
+                    <p className="flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{scanError}</span>
+                    </p>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleResetScan}
+                      disabled={isAnalyzing}
+                      className="h-11 min-h-[44px] rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 active:scale-95"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStartPendingScan}
+                      disabled={isAnalyzing}
+                      className="flex h-11 min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-600 active:scale-[0.99] disabled:opacity-50"
+                    >
+                      {isAnalyzing ? (
+                        <>
+                          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                          <span>{SCAN_PHASES[scanPhaseIdx]}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ScanLine className="h-4 w-4" />
+                          <span>Scan &amp; Compare Prices</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Mobile-First Bottom Capture Dock */}
-          {!result && (
+          {!result && !pendingPreview && (
             <div
               onClick={(e) => e.stopPropagation()}
               className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3 px-4 pb-4 pt-2"
@@ -688,7 +1073,7 @@ export const CameraScannerView: React.FC = () => {
                           onClick={() => {
                             setPreviewSnapshot(item.capturedImageUrl);
                             setCameraResult(item);
-                            setResultTab('stores');
+                            setResultTab('exact');
                           }}
                           title={item.name}
                           className="h-10 w-10 overflow-hidden rounded-xl border-2 border-white/90 bg-white shadow-md transition-transform hover:scale-105 active:scale-95"
@@ -741,7 +1126,7 @@ export const CameraScannerView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Primary Two-Button Action Row: Take Photo (native camera) + Upload Photo (gallery) */}
+              {/* Primary Two-Button Action Row: Take Photo + Upload Photo */}
               <div className="grid w-full grid-cols-2 gap-2.5">
                 <label className="flex h-12 min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-slate-950 px-3 text-xs font-semibold text-white shadow-lg transition-all duration-200 hover:bg-blue-600 active:scale-95">
                   <Camera className="h-4 w-4 shrink-0" />
@@ -772,7 +1157,7 @@ export const CameraScannerView: React.FC = () => {
           )}
         </div>
 
-        {/* Pure-White Slide-Up Verified Best Deal Sheet */}
+        {/* Pure-White Slide-Up Exact Match & Similar Match Comparison Sheet */}
         {result && bestOffer && (
           <div className="animate-sheet-rise absolute inset-x-0 bottom-0 z-30 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-22px_65px_rgba(15,23,42,0.2)]">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200" />
@@ -800,7 +1185,7 @@ export const CameraScannerView: React.FC = () => {
                 <p className="mt-1 flex items-center gap-1 text-[10px] font-medium text-slate-400">
                   <Clock className="h-3 w-3 shrink-0" />
                   <span>
-                    {result.grounded ? 'Live Google Search pricing · ' : 'AI Verified · '}
+                    {result.grounded ? 'Live search pricing · ' : 'AI Verified · '}
                     Updated {formatUpdatedTimestamp(result.priceUpdatedAt)}
                   </span>
                 </p>
@@ -871,7 +1256,7 @@ export const CameraScannerView: React.FC = () => {
                 </div>
               )}
 
-              {/* Verified Best Deal Box */}
+              {/* Verified Best Deal Summary Box */}
               <div className="animate-card-enter stagger-1 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -881,7 +1266,7 @@ export const CameraScannerView: React.FC = () => {
                         Best Price
                       </span>
                       <span className="truncate text-[11px] font-semibold text-slate-700">
-                        Verified Best Deal · {bestOffer.store}
+                        {bestOffer.store} · {getStockStatus(bestOffer)}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-baseline gap-2">
@@ -912,7 +1297,7 @@ export const CameraScannerView: React.FC = () => {
                       rel="noopener noreferrer"
                       className="flex h-11 min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-600 active:scale-95"
                     >
-                      <span>View Deal</span>
+                      <span>Visit Store</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                     <button
@@ -928,6 +1313,8 @@ export const CameraScannerView: React.FC = () => {
                           price: bestOffer.price,
                           shippingCost: bestOffer.shippingCost,
                           deliveryEstimate: bestOffer.deliveryEstimate,
+                          stockStatus: getStockStatus(bestOffer),
+                          sellerTrustScore: getSellerTrustScore(bestOffer),
                           url: bestOffer.url,
                           priceUpdatedAt: result.priceUpdatedAt,
                         })
@@ -953,13 +1340,12 @@ export const CameraScannerView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Worth the Hype? 1-Sentence Summary */}
                 {(result.worthItSummary || result.priceAnalysis?.verdict) && (
                   <div className="mt-3 space-y-2 border-t border-emerald-200/70 pt-3">
                     <div className="flex items-start gap-1.5 text-[11px] text-slate-700">
                       <TrendingDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       <span>
-                        <strong className="font-semibold text-slate-900">Worth the Hype?</strong>{' '}
+                        <strong className="font-semibold text-slate-900">Value Summary:</strong>{' '}
                         {result.worthItSummary || result.priceAnalysis?.verdict}
                       </span>
                     </div>
@@ -989,7 +1375,7 @@ export const CameraScannerView: React.FC = () => {
                 )}
               </div>
 
-              {/* Worth the Hype? Score & 30-Day Price History */}
+              {/* Value Score & 30-Day Price History */}
               <PriceHistorySparkline
                 valueScore={result.valueScore ?? 8.8}
                 trustRating={result.trustRating ?? 94}
@@ -1022,7 +1408,7 @@ export const CameraScannerView: React.FC = () => {
                     type="text"
                     value={refineQuery}
                     onChange={(e) => setRefineQuery(e.target.value)}
-                    placeholder="Search exact model or barcode..."
+                    placeholder="Refine exact model or barcode..."
                     aria-label="Refine product model or barcode"
                     className="h-11 min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-blue-500 focus:bg-white"
                   />
@@ -1036,38 +1422,38 @@ export const CameraScannerView: React.FC = () => {
                 </button>
               </form>
 
-              {/* Segmented Switch */}
+              {/* Segmented Switch: Exact Match vs Similar Match */}
               <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
                 <button
                   type="button"
-                  onClick={() => setResultTab('stores')}
+                  onClick={() => setResultTab('exact')}
                   className={`h-10 min-h-[40px] rounded-lg text-xs font-semibold transition-all ${
-                    resultTab === 'stores'
+                    resultTab === 'exact'
                       ? 'bg-white text-slate-950 shadow-sm'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  Retailers ({result.offers.length})
+                  Exact Match ({result.offers.length})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setResultTab('dupes')}
+                  onClick={() => setResultTab('similar')}
                   className={`flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    resultTab === 'dupes'
+                    resultTab === 'similar'
                       ? 'bg-white text-blue-600 shadow-sm'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   <Tag className="h-3.5 w-3.5" />
-                  <span>Smart Dupes ({result.alternatives.length})</span>
+                  <span>Similar Match ({result.alternatives.length})</span>
                 </button>
               </div>
 
-              {/* Tab 1: Retailers (sorted lowest → highest) */}
-              {resultTab === 'stores' && (
-                <div className="space-y-2 pb-1">
+              {/* Tab 1: Exact Match Offers */}
+              {resultTab === 'exact' && (
+                <div className="space-y-2.5 pb-1">
                   {result.offers.map((offer, index) => {
-                    const isCheapest = index === 0;
+                    const isCheapest = bestOffer.id === offer.id && offer.inStock;
                     const staggerClass =
                       index === 0
                         ? 'stagger-1'
@@ -1076,74 +1462,56 @@ export const CameraScannerView: React.FC = () => {
                         : index === 2
                         ? 'stagger-3'
                         : 'stagger-4';
+                    const stockStatus = getStockStatus(offer);
+                    const trustScore = getSellerTrustScore(offer);
                     return (
-                      <div
+                      <ProductMatchCard
                         key={offer.id}
-                        className={`animate-card-enter ${staggerClass} flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm ${
-                          isCheapest
-                            ? 'border-emerald-200 bg-emerald-50/40'
-                            : 'border-slate-200/80 bg-white'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-display text-sm font-bold text-slate-950">
-                              {offer.store}
-                            </span>
-                            {isCheapest && (
-                              <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                                Best Price
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                            <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
-                            <span className="font-mono tabular-nums">
-                              {offer.rating.toFixed(1)}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <Truck className="h-3 w-3 shrink-0" />
-                            <span className="truncate">{offer.deliveryEstimate}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-2.5">
-                          <div className="text-right">
-                            <span className="block font-mono text-sm font-bold tabular-nums text-slate-950">
-                              {formatUSD(getTotalPrice(offer))}
-                            </span>
-                            <span className="block text-[10px] text-slate-500">
-                              {offer.shippingCost === 0
-                                ? 'Free shipping'
-                                : `+${formatUSD(offer.shippingCost)}`}
-                            </span>
-                          </div>
-                          <a
-                            href={offer.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`flex h-10 min-h-[40px] items-center gap-1 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-all active:scale-95 ${
-                              isCheapest
-                                ? 'bg-slate-950 text-white hover:bg-blue-600'
-                                : 'border border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-300 hover:bg-slate-100'
-                            }`}
-                          >
-                            <span>Buy</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
-                      </div>
+                        store={offer.store}
+                        sellerName={offer.sellerName}
+                        price={offer.price}
+                        shippingCost={offer.shippingCost}
+                        deliveryEstimate={offer.deliveryEstimate}
+                        stockStatus={stockStatus}
+                        sellerTrustScore={trustScore}
+                        rating={offer.rating}
+                        isBestPrice={isCheapest}
+                        isSponsored={offer.isSponsored}
+                        isAffiliate={offer.isAffiliate}
+                        inBag={state.bag.some(
+                          (b) => b.productId === result.id && b.store === offer.store
+                        )}
+                        url={offer.url}
+                        staggerClass={staggerClass}
+                        onSaveToBag={() =>
+                          addCustomItemToBag({
+                            productId: result.id,
+                            productName: result.name,
+                            brand: result.brand,
+                            variant: result.variant,
+                            imageUrl: result.capturedImageUrl,
+                            store: offer.store,
+                            price: offer.price,
+                            shippingCost: offer.shippingCost,
+                            deliveryEstimate: offer.deliveryEstimate,
+                            stockStatus,
+                            sellerTrustScore: trustScore,
+                            url: offer.url,
+                            priceUpdatedAt: result.priceUpdatedAt,
+                          })
+                        }
+                      />
                     );
                   })}
                 </div>
               )}
 
-              {/* Tab 2: Budget Alternatives */}
-              {resultTab === 'dupes' && (
+              {/* Tab 2: Similar Match Alternatives */}
+              {resultTab === 'similar' && (
                 <div className="space-y-2.5 pb-1">
                   {result.alternatives.length === 0 ? (
                     <div className="rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
-                      No lower-priced alternatives listed for this item yet.
+                      No similar match alternatives listed for this item yet.
                     </div>
                   ) : (
                     result.alternatives.map((alt, idx) => {
@@ -1155,76 +1523,45 @@ export const CameraScannerView: React.FC = () => {
                       const altSaved = isInBag(alt.id);
                       const staggerClass =
                         idx === 0 ? 'stagger-1' : idx === 1 ? 'stagger-2' : 'stagger-3';
+                      const stockStatus = alt.stockStatus ?? 'In Stock';
+                      const trustScore = alt.sellerTrustScore ?? 93;
+                      const delivery = alt.deliveryEstimate ?? '2-4 Business Days';
 
                       return (
-                        <div
+                        <ProductMatchCard
                           key={alt.id}
-                          className={`animate-card-enter ${staggerClass} rounded-2xl border border-blue-100 bg-blue-50/40 p-3.5 transition-all hover:border-blue-200`}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                                <span className="font-semibold text-slate-800">{alt.brand}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>{alt.store}</span>
-                                {pctOff >= 5 && (
-                                  <>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="font-mono font-bold text-blue-600">
-                                      {pctOff}% less
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                              <h3 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-slate-950">
-                                {alt.name}
-                              </h3>
-                              <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                                {alt.reason}
-                              </p>
-                            </div>
-
-                            <span className="shrink-0 font-mono text-base font-bold tabular-nums text-blue-700">
-                              {formatUSD(alt.price)}
-                            </span>
-                          </div>
-
-                          <div className="mt-3 flex items-center justify-end gap-2 border-t border-blue-100/80 pt-2.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                addCustomItemToBag({
-                                  productId: alt.id,
-                                  productName: alt.name,
-                                  brand: alt.brand,
-                                  imageUrl: result.capturedImageUrl,
-                                  store: alt.store,
-                                  price: alt.price,
-                                  shippingCost: 0,
-                                  deliveryEstimate: '2-4 Business Days',
-                                  url: alt.url,
-                                })
-                              }
-                              className={`flex h-10 min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
-                                altSaved
-                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                              }`}
-                            >
-                              <ShoppingBag className="h-3.5 w-3.5" />
-                              <span>{altSaved ? 'Saved' : 'Save to Bag'}</span>
-                            </button>
-                            <a
-                              href={alt.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex h-10 min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
-                            >
-                              <span>View on {alt.store}</span>
-                              <ExternalLink className="h-3.5 w-3.5" />
-                            </a>
-                          </div>
-                        </div>
+                          title={alt.name}
+                          subtitle={alt.reason}
+                          store={alt.store}
+                          sellerName={alt.brand}
+                          price={alt.price}
+                          shippingCost={alt.shippingCost ?? 0}
+                          deliveryEstimate={delivery}
+                          stockStatus={stockStatus}
+                          sellerTrustScore={trustScore}
+                          isSimilarMatch
+                          savingsPercent={pctOff}
+                          isSponsored={alt.isSponsored}
+                          isAffiliate={alt.isAffiliate}
+                          inBag={altSaved}
+                          url={alt.url}
+                          staggerClass={staggerClass}
+                          onSaveToBag={() =>
+                            addCustomItemToBag({
+                              productId: alt.id,
+                              productName: alt.name,
+                              brand: alt.brand,
+                              imageUrl: result.capturedImageUrl,
+                              store: alt.store,
+                              price: alt.price,
+                              shippingCost: alt.shippingCost ?? 0,
+                              deliveryEstimate: delivery,
+                              stockStatus,
+                              sellerTrustScore: trustScore,
+                              url: alt.url,
+                            })
+                          }
+                        />
                       );
                     })
                   )}
@@ -1254,6 +1591,12 @@ export const CameraScannerView: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {/* Mandatory Transparency Disclaimer */}
+              <p className="rounded-xl border border-slate-100 bg-[#F8FAFC] px-3 py-2.5 text-center text-[10px] leading-relaxed text-slate-500">
+                Prices and stock information are for informational purposes only. Comflu does not
+                sell products directly and redirects users to third-party stores.
+              </p>
             </div>
 
             {/* Pinned Bottom Action Bar with Safe Area */}
@@ -1264,7 +1607,7 @@ export const CameraScannerView: React.FC = () => {
                 className="flex h-11 min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900 transition-all hover:bg-slate-100 active:scale-[0.99]"
               >
                 <Camera className="h-4 w-4 text-blue-600" />
-                <span>Scan Another Product</span>
+                <span>Scan Another Product or Link</span>
               </button>
             </div>
           </div>

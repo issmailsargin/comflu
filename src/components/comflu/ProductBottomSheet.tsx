@@ -2,8 +2,6 @@ import React, { useState } from 'react';
 import {
   ExternalLink,
   ShoppingBag,
-  Truck,
-  Star,
   Check,
   ArrowDownWideNarrow,
   Zap,
@@ -20,11 +18,14 @@ import {
   formatUpdatedTimestamp,
   getBestOffer,
   getMaxSavings,
+  getSellerTrustScore,
+  getStockStatus,
   getTotalPrice,
   sortOffers,
 } from '../../utils/pricing';
 import { MediaImage } from './MediaImage';
 import { PriceHistorySparkline } from './PriceHistorySparkline';
+import { ProductMatchCard } from './ProductMatchCard';
 
 export const ProductBottomSheet: React.FC = () => {
   const {
@@ -40,7 +41,7 @@ export const ProductBottomSheet: React.FC = () => {
     isInBag,
   } = useComflu();
 
-  const [sectionTab, setSectionTab] = useState<'stores' | 'dupes'>('stores');
+  const [sectionTab, setSectionTab] = useState<'exact' | 'similar'>('exact');
 
   if (!state.detailsSheetOpen || !activeVideo || !selectedProduct) return null;
 
@@ -63,7 +64,7 @@ export const ProductBottomSheet: React.FC = () => {
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <div className="min-w-0">
             <h2 className="font-display text-sm font-bold text-slate-950">
-              Verified Best Deal &amp; Retailers
+              Exact Match &amp; Price Comparison
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
               <Clock className="h-3 w-3 shrink-0 text-slate-400" />
@@ -104,9 +105,7 @@ export const ProductBottomSheet: React.FC = () => {
                     <span className="block font-mono text-[10px] tabular-nums text-slate-400">
                       {formatTime(item.startTime)}
                     </span>
-                    <p className="mt-0.5 truncate text-xs font-bold text-slate-900">
-                      {item.brand}
-                    </p>
+                    <p className="mt-0.5 truncate text-xs font-bold text-slate-900">{item.brand}</p>
                     {itemBest && (
                       <span className="font-mono text-[11px] font-semibold tabular-nums text-emerald-600">
                         {formatUSD(getTotalPrice(itemBest))}
@@ -162,7 +161,7 @@ export const ProductBottomSheet: React.FC = () => {
                         Best Price
                       </span>
                       <span className="text-[11px] font-semibold text-slate-600">
-                        {bestOffer.store}
+                        {bestOffer.store} · {getStockStatus(bestOffer)}
                       </span>
                     </div>
                     <div className="mt-1 flex items-baseline gap-2">
@@ -196,7 +195,7 @@ export const ProductBottomSheet: React.FC = () => {
                       rel="noopener noreferrer"
                       className="flex h-11 min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
                     >
-                      <span>Buy Now</span>
+                      <span>Visit Store</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </div>
@@ -227,7 +226,7 @@ export const ProductBottomSheet: React.FC = () => {
             )}
           </div>
 
-          {/* Unique Per-Product Value Score, Worth Breakdown, Trust & 30-Day Price Trend */}
+          {/* Value Score, Breakdown, Trust & 30-Day Price Trend */}
           <PriceHistorySparkline
             valueScore={selectedProduct.valueScore}
             trustRating={selectedProduct.trustRating}
@@ -235,37 +234,37 @@ export const ProductBottomSheet: React.FC = () => {
             priceHistory30d={selectedProduct.priceHistory30d}
           />
 
-          {/* Segmented Section Tabs */}
+          {/* Segmented Section Tabs: Exact Match vs Similar Match */}
           {selectedProduct.alternatives.length > 0 && (
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
               <button
                 type="button"
-                onClick={() => setSectionTab('stores')}
+                onClick={() => setSectionTab('exact')}
                 className={`h-9 rounded-lg text-xs font-semibold transition-all ${
-                  sectionTab === 'stores'
+                  sectionTab === 'exact'
                     ? 'bg-white text-slate-950 shadow-sm'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                Retailers ({selectedProduct.offers.length})
+                Exact Match ({selectedProduct.offers.length})
               </button>
               <button
                 type="button"
-                onClick={() => setSectionTab('dupes')}
+                onClick={() => setSectionTab('similar')}
                 className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  sectionTab === 'dupes'
+                  sectionTab === 'similar'
                     ? 'bg-white text-blue-600 shadow-sm'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <Tag className="h-3.5 w-3.5" />
-                <span>Smart Dupes ({selectedProduct.alternatives.length})</span>
+                <span>Similar Match ({selectedProduct.alternatives.length})</span>
               </button>
             </div>
           )}
 
-          {/* Stores Tab */}
-          {sectionTab === 'stores' && (
+          {/* Exact Match Offers */}
+          {sectionTab === 'exact' && (
             <div>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
@@ -317,7 +316,7 @@ export const ProductBottomSheet: React.FC = () => {
                 </button>
               </div>
 
-              <div className="space-y-2 pb-2">
+              <div className="space-y-2.5 pb-2">
                 {sortedOffers.map((offer, idx) => {
                   const isBest = bestOffer?.id === offer.id && offer.inStock;
                   const staggerClass =
@@ -328,84 +327,37 @@ export const ProductBottomSheet: React.FC = () => {
                       : idx === 2
                       ? 'stagger-3'
                       : 'stagger-4';
+                  const stockStatus = getStockStatus(offer);
+                  const trustScore = getSellerTrustScore(offer);
                   return (
-                    <div
+                    <ProductMatchCard
                       key={offer.id}
-                      className={`animate-card-enter ${staggerClass} rounded-2xl border p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xs ${
-                        isBest
-                          ? 'border-emerald-200 bg-emerald-50/45'
-                          : 'border-slate-200/80 bg-white'
-                      } ${!offer.inStock ? 'opacity-50' : ''}`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-display text-sm font-bold text-slate-950">
-                              {offer.store}
-                            </span>
-                            {isBest && (
-                              <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                                Best Price
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                            <span className="font-mono tabular-nums">
-                              {offer.rating.toFixed(1)}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <Truck className="h-3 w-3" />
-                            <span>{offer.deliveryEstimate}</span>
-                          </div>
-                        </div>
-
-                        <div className="text-right">
-                          <span className="font-mono text-sm font-bold tabular-nums text-slate-950">
-                            {formatUSD(getTotalPrice(offer))}
-                          </span>
-                          <p className="text-[10px] text-slate-500">
-                            {offer.shippingCost === 0
-                              ? 'Free Shipping'
-                              : `+${formatUSD(offer.shippingCost)} shipping`}
-                          </p>
-                        </div>
-                      </div>
-
-                      {offer.inStock && (
-                        <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
-                          <button
-                            type="button"
-                            onClick={() => addProductToBag(selectedProduct, offer, activeVideo.id)}
-                            className="flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-                          >
-                            <ShoppingBag className="h-3 w-3" />
-                            <span>Save to Bag</span>
-                          </button>
-                          <a
-                            href={offer.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`flex h-8 items-center gap-1 whitespace-nowrap rounded-lg px-3.5 text-[11px] font-semibold transition-all active:scale-95 ${
-                              isBest
-                                ? 'bg-slate-950 text-white hover:bg-blue-600'
-                                : 'bg-slate-100 text-slate-900 hover:bg-slate-200'
-                            }`}
-                          >
-                            <span>Shop {offer.store}</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
+                      store={offer.store}
+                      sellerName={offer.sellerName}
+                      price={offer.price}
+                      shippingCost={offer.shippingCost}
+                      deliveryEstimate={offer.deliveryEstimate}
+                      stockStatus={stockStatus}
+                      sellerTrustScore={trustScore}
+                      rating={offer.rating}
+                      isBestPrice={isBest}
+                      isSponsored={offer.isSponsored}
+                      isAffiliate={offer.isAffiliate}
+                      inBag={state.bag.some(
+                        (b) => b.productId === selectedProduct.id && b.store === offer.store
                       )}
-                    </div>
+                      url={offer.url}
+                      staggerClass={staggerClass}
+                      onSaveToBag={() => addProductToBag(selectedProduct, offer, activeVideo.id)}
+                    />
                   );
                 })}
               </div>
             </div>
           )}
 
-          {/* Smart Dupes / Budget Alternatives Tab */}
-          {sectionTab === 'dupes' && selectedProduct.alternatives.length > 0 && (
+          {/* Similar Match Alternatives */}
+          {sectionTab === 'similar' && selectedProduct.alternatives.length > 0 && (
             <div className="space-y-2.5 pb-2">
               {selectedProduct.alternatives.map((alt, idx) => {
                 const bestPrice = bestOffer ? getTotalPrice(bestOffer) : 0;
@@ -415,73 +367,56 @@ export const ProductBottomSheet: React.FC = () => {
                     : 0;
                 const staggerClass =
                   idx === 0 ? 'stagger-1' : idx === 1 ? 'stagger-2' : 'stagger-3';
-                return (
-                  <div
-                    key={alt.id}
-                    className={`animate-card-enter ${staggerClass} rounded-2xl border border-blue-100 bg-blue-50/40 p-3.5`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                          <span className="font-semibold text-slate-800">{alt.brand}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{alt.store}</span>
-                          {pctOff >= 5 && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono font-bold text-blue-600">
-                                {pctOff}% less
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        <p className="mt-0.5 line-clamp-2 text-sm font-bold text-slate-950">
-                          {alt.name}
-                        </p>
-                        <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{alt.reason}</p>
-                      </div>
-                      <span className="shrink-0 font-mono text-base font-bold tabular-nums text-blue-700">
-                        {formatUSD(alt.price)}
-                      </span>
-                    </div>
+                const stockStatus = alt.stockStatus ?? 'In Stock';
+                const trustScore = alt.sellerTrustScore ?? 93;
+                const delivery = alt.deliveryEstimate ?? '2-Day Shipping';
 
-                    <div className="mt-3 flex items-center justify-end gap-2 border-t border-blue-100/80 pt-2.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          addCustomItemToBag({
-                            productId: alt.id,
-                            productName: alt.name,
-                            brand: alt.brand,
-                            imageUrl: selectedProduct.imageUrl,
-                            focalPoint: selectedProduct.focalPoint,
-                            store: alt.store,
-                            price: alt.price,
-                            shippingCost: 0,
-                            deliveryEstimate: '2-Day Shipping',
-                            url: alt.url,
-                          })
-                        }
-                        className="flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        <ShoppingBag className="h-3 w-3" />
-                        <span>Save</span>
-                      </button>
-                      <a
-                        href={alt.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg bg-slate-950 px-3.5 text-[11px] font-semibold text-white hover:bg-blue-600"
-                      >
-                        <span>View on {alt.store}</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </div>
-                  </div>
+                return (
+                  <ProductMatchCard
+                    key={alt.id}
+                    title={alt.name}
+                    subtitle={alt.reason}
+                    store={alt.store}
+                    sellerName={alt.brand}
+                    price={alt.price}
+                    shippingCost={alt.shippingCost ?? 0}
+                    deliveryEstimate={delivery}
+                    stockStatus={stockStatus}
+                    sellerTrustScore={trustScore}
+                    isSimilarMatch
+                    savingsPercent={pctOff}
+                    isSponsored={alt.isSponsored}
+                    isAffiliate={alt.isAffiliate}
+                    inBag={isInBag(alt.id)}
+                    url={alt.url}
+                    staggerClass={staggerClass}
+                    onSaveToBag={() =>
+                      addCustomItemToBag({
+                        productId: alt.id,
+                        productName: alt.name,
+                        brand: alt.brand,
+                        imageUrl: selectedProduct.imageUrl,
+                        focalPoint: selectedProduct.focalPoint,
+                        store: alt.store,
+                        price: alt.price,
+                        shippingCost: alt.shippingCost ?? 0,
+                        deliveryEstimate: delivery,
+                        stockStatus,
+                        sellerTrustScore: trustScore,
+                        url: alt.url,
+                      })
+                    }
+                  />
                 );
               })}
             </div>
           )}
+
+          {/* Transparency Note */}
+          <p className="rounded-xl border border-slate-100 bg-[#F8FAFC] px-3 py-2.5 text-center text-[10px] leading-relaxed text-slate-500">
+            Prices and stock information are for informational purposes only. Comflu does not sell
+            products directly and redirects users to third-party stores.
+          </p>
         </div>
       </div>
     </div>

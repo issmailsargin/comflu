@@ -32,7 +32,7 @@ export const ComfluIntroModal: React.FC = () => {
                 How Comflu Works
               </h2>
               <p className="text-xs font-medium text-slate-500">
-                Shop the Video, Pay the Lowest
+                Find What You See
               </p>
             </div>
           </div>

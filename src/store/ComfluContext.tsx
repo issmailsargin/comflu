@@ -20,7 +20,7 @@ import {
   VideoPost,
 } from '../types/commerce';
 import { INITIAL_VIDEOS } from '../data/catalog';
-import { getBestOffer } from '../utils/pricing';
+import { getBestOffer, getSellerTrustScore, getStockStatus } from '../utils/pricing';
 import { matchProductAtPoint, matchProductAtTimestamp } from '../utils/visualMatcher';
 
 const STORAGE_KEY = 'comflu_global_en_v7';
@@ -658,6 +658,8 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         price: chosenOffer.price,
         shippingCost: chosenOffer.shippingCost,
         deliveryEstimate: chosenOffer.deliveryEstimate,
+        stockStatus: getStockStatus(chosenOffer),
+        sellerTrustScore: getSellerTrustScore(chosenOffer),
         url: chosenOffer.url,
         addedAt: new Date().toISOString(),
         priceUpdatedAt: product.priceUpdatedAt || new Date().toISOString(),
