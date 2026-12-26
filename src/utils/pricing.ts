@@ -185,13 +185,13 @@ export function buildComparisonUrls(productName: string): {
 export function getRetailersForCategory(category: ReelCategory): StoreName[] {
   switch (category) {
     case 'Beauty':
-      return ['Amazon', 'Walmart', 'Best Buy', 'Sephora'];
+      return ['Amazon', 'Sephora', 'Walmart', 'Target'];
     case 'Fashion':
-      return ['Amazon', 'Walmart', 'Best Buy', 'Nike'];
+      return ['Amazon', 'Nike', 'Walmart', 'Target'];
     case 'Gadgets':
     case 'Tech':
     default:
-      return ['Amazon', 'Best Buy', 'Walmart'];
+      return ['Amazon', 'Best Buy', 'Walmart', 'Target'];
   }
 }
 
@@ -206,35 +206,47 @@ export function generateStoreOffersForPrice(
   isAffiliateSponsored = false
 ): StoreOffer[] {
   const safeBase = Math.max(8, Math.round(basePriceUSD));
-  const coreStores: StoreName[] = ['Amazon', 'Best Buy', 'Walmart'];
   const defaultStores = getRetailersForCategory(category);
-  const stores: StoreName[] = primaryStore
-    ? [primaryStore, ...coreStores.filter((s) => s !== primaryStore)].slice(0, 3)
-    : defaultStores.slice(0, 3);
+  const allFallback: StoreName[] = ['Amazon', 'Best Buy', 'Walmart', 'Target'];
+  const merged = primaryStore
+    ? [
+        primaryStore,
+        ...defaultStores.filter((s) => s !== primaryStore),
+        ...allFallback.filter((s) => s !== primaryStore && !defaultStores.includes(s)),
+      ]
+    : defaultStores;
+  const stores: StoreName[] = merged.slice(0, 4);
 
-  const multipliers = [1.0, 1.05, 1.09];
+  const multipliers = [1.0, 1.07, 1.12, 1.18];
   const deliveries = [
-    { days: 1, label: 'Prime / 1-2 Day Delivery', shipping: 0 },
-    { days: 2, label: 'Free 2-Day Shipping', shipping: 0 },
-    { days: 3, label: '2-4 Business Days', shipping: 0 },
+    { days: 2, label: 'Free 2-day', shipping: 0 },
+    { days: 2, label: 'Free 2-day', shipping: 0 },
+    { days: 3, label: 'Free 3-day', shipping: 0 },
+    { days: 3, label: 'Free pickup · 3-day', shipping: 0 },
   ];
 
   return stores.map((store, idx) => {
-    const stockCount = idx === 2 ? 4 : 11 + ((idx * 5) % 10);
-    const trust =
+    const stockCount = idx === 3 ? 6 : 12 + ((idx * 5) % 10);
+    const rawTrust =
       idx === 0 && typeof primaryTrustScore === 'number'
         ? primaryTrustScore
-        : Math.max(91, 97 - idx * 2);
+        : 98 - idx;
+    const trust = Math.min(99, Math.max(94, Math.round(rawTrust)));
+    const computedPrice =
+      idx === 0
+        ? safeBase
+        : Math.max(safeBase + idx * 2, Math.round(safeBase * multipliers[idx]));
+
     return {
       id: `${seedId}-${store.toLowerCase().replace(/\s+/g, '')}`,
       store,
-      price: Math.max(8, Math.round(safeBase * multipliers[idx])),
+      price: computedPrice,
       shippingCost: deliveries[idx].shipping,
       deliveryDays: deliveries[idx].days,
       deliveryEstimate: deliveries[idx].label,
       inStock: true,
       stockCount,
-      stockStatus: stockCount <= 5 ? 'Low Stock' : 'In Stock',
+      stockStatus: 'In Stock',
       sellerName: `${store} Verified`,
       sellerTrustScore: trust,
       rating: Number((4.9 - idx * 0.1).toFixed(1)),

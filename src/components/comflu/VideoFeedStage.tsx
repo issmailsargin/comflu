@@ -316,11 +316,7 @@ export const VideoFeedStage: React.FC = () => {
 
           {/* Floating Desktop/Tablet Vertical Navigation Controls */}
           {baseVideos.length > 1 && (
-            <div
-              className={`absolute right-4 top-1/2 z-20 hidden -translate-y-1/2 flex-col items-center gap-2 ${
-                state.detailsSheetOpen ? 'xl:flex' : 'md:flex'
-              }`}
-            >
+            <div className="absolute right-4 top-1/2 z-20 hidden -translate-y-1/2 flex-col items-center gap-2 md:flex">
               <button
                 type="button"
                 onClick={() => scrollToSlideIndex(Math.max(0, activeSlideIndex - 1))}
@@ -361,7 +357,7 @@ export const VideoFeedStage: React.FC = () => {
           )}
         </div>
 
-        {/* Collapsible Side Price Analysis Panel (md:+) & Mobile Slide-Up Drawer */}
+        {/* Floating z-50 Price Analysis Modal / Bottom-Sheet Overlay (never unmounts or shifts Reels) */}
         <ProductBottomSheet />
       </div>
     </div>

@@ -192,13 +192,15 @@ export function buildAutoImportedReelPosts(): VideoPost[] {
           trustRating: 96,
           worthBreakdown: { quality: 9.1, value: 9.0, satisfaction: 9.2, trend: 8.9 },
           priceHistory30d: [
-            Math.round(basePrice * 1.12),
-            Math.round(basePrice * 1.08),
-            Math.round(basePrice * 1.04),
+            Math.round(basePrice * 1.18),
+            Math.round(basePrice * 1.14),
+            Math.round(basePrice * 1.11),
+            Math.round(basePrice * 1.07),
+            Math.round(basePrice * 1.03),
             basePrice,
           ],
           hotspot: { x: 26, y: 24, width: 48, height: 48 },
-          specs: ['Amazon', 'Best Buy', 'Walmart'],
+          specs: offers.map((o) => o.store),
           priceUpdatedAt: nowIso,
           offers,
           alternatives,
@@ -246,7 +248,7 @@ export function saveCreatorPublishedVideos(items: CreatorPublishedVideo[]): void
 export function verifiedShortToVideoPost(item: VerifiedShortItem, idx = 0): VideoPost {
   const exactNum = parsePriceString(item.exactPrice);
   const similarNum = parsePriceString(item.similarPrice);
-  const trustPct = parseTrustScoreOutOf10(item.trustScore);
+  const trustPct = Math.min(99, Math.max(94, parseTrustScoreOutOf10(item.trustScore)));
   const brand = item.productTag.split(/\s+/)[0] || 'Featured';
   const prodId = `prod-${item.id}`;
   const nowIso = new Date().toISOString();
@@ -323,13 +325,15 @@ export function verifiedShortToVideoPost(item: VerifiedShortItem, idx = 0): Vide
           trend: 9.0,
         },
         priceHistory30d: [
-          Math.round(exactNum * 1.12),
-          Math.round(exactNum * 1.09),
-          Math.round(exactNum * 1.05),
+          Math.round(exactNum * 1.18),
+          Math.round(exactNum * 1.15),
+          Math.round(exactNum * 1.11),
+          Math.round(exactNum * 1.06),
+          Math.round(exactNum * 1.03),
           Math.round(exactNum),
         ],
         hotspot: { x: 26, y: 24, width: 48, height: 48 },
-        specs: ['Amazon', 'Best Buy', 'Walmart'],
+        specs: offers.map((o) => o.store),
         priceUpdatedAt: nowIso,
         offers,
         alternatives,
@@ -403,16 +407,18 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
         endTime: 24,
         confidence: 97.0,
         valueScore: 9.0,
-        trustRating: 95,
+        trustRating: 96,
         worthBreakdown: { quality: 9.2, value: 8.9, satisfaction: 9.1, trend: 8.8 },
         priceHistory30d: [
-          Math.round(item.price * 1.1),
+          Math.round(item.price * 1.16),
+          Math.round(item.price * 1.13),
+          Math.round(item.price * 1.09),
           Math.round(item.price * 1.06),
-          Math.round(item.price * 1.03),
+          Math.round(item.price * 1.02),
           Math.round(item.price),
         ],
         hotspot: { x: 26, y: 24, width: 48, height: 48 },
-        specs: ['Amazon', 'Best Buy', 'Walmart'],
+        specs: offers.map((o) => o.store),
         priceUpdatedAt: nowIso,
         offers,
         alternatives,

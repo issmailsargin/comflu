@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
+  Check,
   CheckCircle2,
   ScanLine,
   Share2,
+  ShieldCheck,
   ShoppingBag,
 } from 'lucide-react';
 import { TaggedProduct, VideoPost } from '../../types/commerce';
@@ -40,6 +42,20 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
       : undefined) ?? video.taggedProducts[0];
 
   const bestOffer = highlightedProduct ? getBestOffer(highlightedProduct.offers) : null;
+  const lowestPrice = bestOffer ? getTotalPrice(bestOffer) : 49;
+  const avgMarketPrice =
+    highlightedProduct && highlightedProduct.offers.length > 0
+      ? Math.max(
+          lowestPrice + 4,
+          Math.round(
+            highlightedProduct.offers.reduce((sum, offer) => sum + getTotalPrice(offer), 0) /
+              highlightedProduct.offers.length
+          )
+        )
+      : Math.round(lowestPrice * 1.12);
+
+  const storeCount = highlightedProduct?.offers.length ?? 4;
+  const trustScore = Math.min(99, Math.max(94, highlightedProduct?.trustRating ?? 96));
   const alreadyInBag = highlightedProduct ? isInBag(highlightedProduct.id) : false;
   const isPricePanelOpen = isActive && state.detailsSheetOpen;
 
@@ -48,6 +64,18 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
       selectProduct(video.taggedProducts[0].id);
     }
   }, [isVisibleActive, video.id]);
+
+  const stopBubble = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  };
+
+  const handleOpenComparePrices = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (highlightedProduct) {
+      selectProduct(highlightedProduct.id);
+    }
+    setDetailsSheetOpen(true);
+  };
 
   const handleTogglePriceAnalysis = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -85,7 +113,6 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
     try {
       const productQuery = highlightedProduct?.name || video.title;
 
-      // For direct MP4 videos, capture live frame via offscreen canvas when CORS allows
       const el = mp4VideoRef.current;
       if (!video.youtubeId && el && el.videoWidth > 0 && el.videoHeight > 0) {
         const vw = el.videoWidth;
@@ -134,47 +161,111 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
             mp4ElementRef={mp4VideoRef}
           />
 
-          {/* Subtle Bottom Scrim + Channel / Title / Product Tag (pointer-events-none except product CTA) */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent px-3.5 pb-3 pt-12">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
-              <span className="truncate">{channelLabel}</span>
-              {video.creatorVerified && (
-                <CheckCircle2 className="h-3 w-3 shrink-0 text-blue-400" />
-              )}
-              <span className="text-white/45" aria-hidden="true">
-                ·
-              </span>
-              <span className="shrink-0 text-[10px] font-medium text-white/80">
-                {video.category}
-              </span>
-              {!isPlaying && isVisibleActive && (
-                <>
-                  <span className="text-white/45" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="text-[10px] font-medium text-white/75">Paused</span>
-                </>
-              )}
-            </div>
+          {/* Subtle Bottom Scrim for Contrast Above Moving Video */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-56 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent" />
 
-            <p className="mt-0.5 line-clamp-1 text-xs font-medium text-white/95">
-              {video.title}
-            </p>
-
-            {highlightedProduct && bestOffer && (
-              <button
-                type="button"
-                onClick={handleTogglePriceAnalysis}
-                className="pointer-events-auto mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-950 shadow-sm backdrop-blur-md transition-colors hover:bg-white"
-              >
-                <span className="truncate">{highlightedProduct.name}</span>
-                <span className="text-slate-300" aria-hidden="true">
+          {/* Bottom-Left Always-Visible Creator Attribution + Floating Product & Best Price Card (z-30) */}
+          <div
+            onClick={stopBubble}
+            onPointerDown={stopBubble}
+            onMouseDown={stopBubble}
+            onTouchStart={stopBubble}
+            className="pointer-events-auto absolute inset-x-3 bottom-3 z-30 space-y-2"
+          >
+            {/* Compact Creator & Video Title Line */}
+            <div className="px-0.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white drop-shadow-xs">
+                <span className="truncate">{channelLabel}</span>
+                {video.creatorVerified && (
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-blue-400" />
+                )}
+                <span className="text-white/50" aria-hidden="true">
                   ·
                 </span>
-                <span className="shrink-0 font-mono font-bold tabular-nums text-emerald-700">
-                  {formatUSD(getTotalPrice(bestOffer))}
+                <span className="shrink-0 text-[10px] font-medium text-white/85">
+                  {video.category}
                 </span>
-              </button>
+                {!isPlaying && isVisibleActive && (
+                  <>
+                    <span className="text-white/50" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-[10px] font-medium text-white/80">Paused</span>
+                  </>
+                )}
+              </div>
+              <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-white/90 drop-shadow-xs">
+                {video.title}
+              </p>
+            </div>
+
+            {/* Always-Visible Floating Product & Best Price Card */}
+            {highlightedProduct && (
+              <div className="rounded-2xl border border-white/80 bg-white/95 p-2.5 text-slate-950 shadow-[0_12px_32px_rgba(15,23,42,0.22)] backdrop-blur-md">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      {highlightedProduct.brand}
+                    </p>
+                    <h3 className="line-clamp-1 font-display text-xs font-bold leading-snug text-slate-950">
+                      {highlightedProduct.name}
+                    </h3>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    aria-label={alreadyInBag ? 'Saved in Bag' : 'Save product to Bag'}
+                    title={alreadyInBag ? 'Saved in Bag' : 'Save to Bag'}
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 ${
+                      alreadyInBag
+                        ? 'border-emerald-200 bg-emerald-600 text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {alreadyInBag ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <ShoppingBag className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+
+                {/* Lowest Price vs Crossed-Out Avg + Trust Score + Store Count */}
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-mono text-base font-extrabold tabular-nums text-emerald-700">
+                      {formatUSD(lowestPrice)}
+                    </span>
+                    <span className="font-mono text-[11px] font-medium tabular-nums text-slate-400 line-through">
+                      {formatUSD(avgMarketPrice)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold">
+                    <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-1.5 py-0.5 font-mono tabular-nums text-emerald-700">
+                      <ShieldCheck className="h-3 w-3 shrink-0" />
+                      <span>{trustScore}% Trust</span>
+                    </span>
+                    <span className="text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="whitespace-nowrap text-slate-600">
+                      {storeCount} stores
+                    </span>
+                  </div>
+                </div>
+
+                {/* Prominent Compare Prices CTA */}
+                <button
+                  type="button"
+                  onClick={handleOpenComparePrices}
+                  className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600 active:scale-[0.99]"
+                >
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  <span>Compare Prices</span>
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -200,7 +291,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
           <button
             type="button"
             onClick={handleTogglePriceAnalysis}
-            aria-label="Price Analysis"
+            aria-label="Compare Prices"
             aria-pressed={isPricePanelOpen}
             className="group flex flex-col items-center gap-1 transition-transform active:scale-95"
           >
@@ -218,7 +309,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 isPricePanelOpen ? 'text-blue-600' : 'text-slate-600'
               }`}
             >
-              Prices
+              Compare
             </span>
           </button>
 
