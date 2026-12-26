@@ -23,13 +23,13 @@ export const AboutUsModal: React.FC<AboutUsModalProps> = ({ onOpenDocument }) =>
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[9999] flex items-end justify-center p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="who-we-are-title"
     >
       <div
-        className="animate-fade-in absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
+        className="animate-fade-in absolute inset-0 bg-black/55"
         onClick={() => setAboutModalOpen(false)}
       />
 
@@ -38,7 +38,7 @@ export const AboutUsModal: React.FC<AboutUsModalProps> = ({ onOpenDocument }) =>
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
 
         {/* Sticky Modal Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-3.5 backdrop-blur-md sm:px-6 sm:py-4">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-3.5 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-950 text-white">
               <ScanLine className="h-4 w-4" />

@@ -283,8 +283,21 @@ function reducer(state: ComfluState, action: Action): ComfluState {
         detailsSheetOpen: action.tab !== 'reels' ? false : state.detailsSheetOpen,
         activeCreatorHandle: action.tab !== 'reels' ? null : state.activeCreatorHandle,
       };
-    case 'SET_DETAILS_SHEET_OPEN':
-      return { ...state, detailsSheetOpen: action.open };
+    case 'SET_DETAILS_SHEET_OPEN': {
+      const currentFiltered = filterVideosByCategory(state.videos, state.activeCategory);
+      const ensuredVideo =
+        currentFiltered.find((v) => v.id === state.activeVideoId) ??
+        currentFiltered[0] ??
+        state.videos[0];
+      const ensuredProductId =
+        state.selectedProductId ?? ensuredVideo?.taggedProducts[0]?.id ?? null;
+      return {
+        ...state,
+        activeVideoId: ensuredVideo?.id ?? state.activeVideoId,
+        selectedProductId: ensuredProductId,
+        detailsSheetOpen: action.open,
+      };
+    }
     case 'SET_COMMENTS_VIDEO':
       return { ...state, commentsVideoId: action.videoId };
     case 'SET_ACTIVE_CREATOR':
@@ -513,8 +526,19 @@ interface ComfluContextValue {
   openWaitlistModal: (source?: string) => void;
   closeWaitlistModal: () => void;
   setCameraResult: (result: CameraScanResult | null) => void;
-  launchFrameScan: (imageDataUrl: string, hint?: string, sourceVideoId?: string) => void;
-  launchQueryScan: (queryHint: string, snapshotUrl?: string, sourceVideoId?: string) => void;
+  launchFrameScan: (
+    imageDataUrl: string,
+    hint?: string,
+    sourceVideoId?: string,
+    fallbackProduct?: TaggedProduct
+  ) => void;
+  launchQueryScan: (
+    queryHint: string,
+    snapshotUrl?: string,
+    sourceVideoId?: string,
+    fallbackProduct?: TaggedProduct,
+    fallbackCaption?: string
+  ) => void;
   clearPendingFrameScan: () => void;
   addProductToBag: (
     product: Pick<
@@ -820,7 +844,12 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const launchFrameScan = useCallback(
-    (imageDataUrl: string, hint?: string, sourceVideoId?: string) => {
+    (
+      imageDataUrl: string,
+      hint?: string,
+      sourceVideoId?: string,
+      fallbackProduct?: TaggedProduct
+    ) => {
       if (sourceVideoId) {
         dispatch({ type: 'INCREMENT_CREATOR_METRIC', videoId: sourceVideoId, field: 'scansCount' });
       }
@@ -830,6 +859,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           id: Date.now(),
           imageDataUrl,
           hint,
+          fallbackProduct,
         },
       });
     },
@@ -837,7 +867,13 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const launchQueryScan = useCallback(
-    (queryHint: string, snapshotUrl?: string, sourceVideoId?: string) => {
+    (
+      queryHint: string,
+      snapshotUrl?: string,
+      sourceVideoId?: string,
+      fallbackProduct?: TaggedProduct,
+      fallbackCaption?: string
+    ) => {
       if (sourceVideoId) {
         dispatch({ type: 'INCREMENT_CREATOR_METRIC', videoId: sourceVideoId, field: 'scansCount' });
       }
@@ -847,6 +883,8 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           id: Date.now(),
           queryHint,
           snapshotUrl,
+          fallbackProduct,
+          fallbackCaption,
         },
       });
     },

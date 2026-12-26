@@ -54,9 +54,9 @@ export const WaitlistModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-[10010] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div
-        className="animate-fade-in absolute inset-0 bg-slate-950/45 backdrop-blur-sm"
+        className="animate-fade-in absolute inset-0 bg-black/55"
         onClick={handleClose}
       />
 

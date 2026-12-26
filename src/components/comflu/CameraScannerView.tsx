@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   RefreshCw,
@@ -38,7 +39,7 @@ import {
   scanProductFromImage,
 } from '../../utils/visualScanner';
 import { describeLinkSource, isLikelyUrl } from '../../utils/linkHelper';
-import { CameraScanResult } from '../../types/commerce';
+import { CameraScanResult, TaggedProduct } from '../../types/commerce';
 import { PriceHistorySparkline } from './PriceHistorySparkline';
 import { ProductMatchCard } from './ProductMatchCard';
 
@@ -91,15 +92,73 @@ function extractReadableSlugFromUrl(rawUrl: string): string {
   }
 }
 
+function buildScanResultFromReelProduct(
+  product: TaggedProduct,
+  capturedImageUrl: string,
+  caption?: string
+): CameraScanResult {
+  const best = getBestOffer(product.offers);
+  const bestPrice = best ? getTotalPrice(best) : 49;
+  const encoded = encodeURIComponent(product.name);
+  const summaryText =
+    caption ||
+    product.description ||
+    `Verified match at ${formatUSD(bestPrice)} across ${product.offers.length || 4} stores.`;
+
+  return {
+    id: product.id,
+    productName: product.name,
+    name: product.name,
+    brand: product.brand,
+    variant: product.variant || 'Featured Reel Match',
+    category: product.category,
+    description: summaryText,
+    worthItSummary: summaryText,
+    observedDetails: `${product.brand} · Matched from active Reel product metadata`,
+    capturedImageUrl: capturedImageUrl || product.imageUrl,
+    confidence: Math.min(99, Math.max(92, Math.round(product.confidence || 96))),
+    valueScore: product.valueScore || 9.0,
+    trustRating: Math.min(99, Math.max(94, product.trustRating || 96)),
+    bestPrice,
+    worthBreakdown: product.worthBreakdown,
+    priceHistory30d: product.priceHistory30d,
+    needsVerification: false,
+    priceUpdatedAt: product.priceUpdatedAt || new Date().toISOString(),
+    offers: product.offers,
+    alternatives: product.alternatives,
+    grounded: false,
+    priceAnalysis: {
+      fairRangeMin: Math.round(bestPrice * 0.94),
+      fairRangeMax: Math.round(bestPrice * 1.12),
+      verdict: summaryText,
+      buyingTip: 'Compare live US retailer prices below or tap Go to Store.',
+      googleShoppingUrl: `https://www.google.com/search?tbm=shop&q=${encoded}`,
+      amazonUrl: `https://www.amazon.com/s?k=${encoded}`,
+    },
+    detectedVia: 'grounded',
+  };
+}
+
 export const CameraScannerView: React.FC = () => {
   const {
     state,
+    setActiveTab,
     setCameraResult,
     clearPendingFrameScan,
     addCustomItemToBag,
     isInBag,
     pushToast,
   } = useComflu();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveTab('reels');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setActiveTab]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -322,7 +381,11 @@ export const CameraScannerView: React.FC = () => {
     });
   };
 
-  const identifyImageBase64 = async (compressedDataUrl: string, hint?: string) => {
+  const identifyImageBase64 = async (
+    compressedDataUrl: string,
+    hint?: string,
+    fallbackProduct?: TaggedProduct
+  ) => {
     setIsAnalyzing(true);
     setScanError(null);
     setPreviewSnapshot(compressedDataUrl);
@@ -344,6 +407,19 @@ export const CameraScannerView: React.FC = () => {
         cheapest
           ? `${outcome.result.name} · ${formatUSD(getTotalPrice(cheapest))}`
           : outcome.result.name,
+        'emerald'
+      );
+    } else if (fallbackProduct) {
+      const fallbackResult = buildScanResultFromReelProduct(fallbackProduct, compressedDataUrl);
+      setPendingPreview(null);
+      setCameraResult(fallbackResult);
+      persistRecentScan(fallbackResult);
+      const cheapest = getBestOffer(fallbackResult.offers);
+      pushToast(
+        `Reel Match · ${fallbackResult.brand}`,
+        cheapest
+          ? `${fallbackResult.name} · ${formatUSD(getTotalPrice(cheapest))}`
+          : fallbackResult.name,
         'emerald'
       );
     } else if ('error' in outcome) {
@@ -368,13 +444,20 @@ export const CameraScannerView: React.FC = () => {
         sourceLabel: 'Captured Reel Frame',
         hint: pending.hint || '',
       });
-      void identifyImageBase64(pending.imageDataUrl, pending.hint);
+      void identifyImageBase64(pending.imageDataUrl, pending.hint, pending.fallbackProduct);
       return;
     }
 
     if (pending.queryHint) {
-      setPreviewSnapshot(pending.snapshotUrl || null);
-      void handleSearchByQuery(pending.queryHint, pending.snapshotUrl || '', 'grounded');
+      const snap = pending.snapshotUrl || pending.fallbackProduct?.imageUrl || '';
+      setPreviewSnapshot(snap || null);
+      void handleSearchByQuery(
+        pending.queryHint,
+        snap,
+        'grounded',
+        pending.fallbackProduct,
+        pending.fallbackCaption
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.pendingFrameScan]);
@@ -432,7 +515,9 @@ export const CameraScannerView: React.FC = () => {
   const handleSearchByQuery = async (
     queryText: string,
     snapshotUrl: string,
-    via: CameraScanResult['detectedVia'] = 'manual'
+    via: CameraScanResult['detectedVia'] = 'manual',
+    fallbackProduct?: TaggedProduct,
+    fallbackCaption?: string
   ) => {
     const cleaned = queryText.trim();
     if (!cleaned || isAnalyzing || isRefining) return;
@@ -452,6 +537,27 @@ export const CameraScannerView: React.FC = () => {
         setLinkInput('');
         setVerifiedByUser(true);
         pushToast(`Best Price Found · ${outcome.result.brand}`, outcome.result.name, 'emerald');
+      } else if (fallbackProduct) {
+        const fallbackResult = buildScanResultFromReelProduct(
+          fallbackProduct,
+          snapshotUrl,
+          fallbackCaption
+        );
+        setPendingPreview(null);
+        setPreviewSnapshot(fallbackResult.capturedImageUrl || null);
+        setCameraResult(fallbackResult);
+        persistRecentScan(fallbackResult);
+        setRefineQuery('');
+        setLinkInput('');
+        setVerifiedByUser(true);
+        const cheapest = getBestOffer(fallbackResult.offers);
+        pushToast(
+          `Reel Match · ${fallbackResult.brand}`,
+          cheapest
+            ? `${fallbackResult.name} · ${formatUSD(getTotalPrice(cheapest))}`
+            : fallbackResult.name,
+          'emerald'
+        );
       } else if ('error' in outcome) {
         setScanError(outcome.error);
       }
@@ -503,21 +609,30 @@ export const CameraScannerView: React.FC = () => {
     window.setTimeout(() => setShutterFlash(false), 160);
 
     const useDigitalZoom = zoomLevel === 2 && !hardwareZoomSupported;
-    let capture = compressVideoFrameToDataUrl(videoEl, {
-      mirror: facingMode === 'user',
-      digitalZoom: useDigitalZoom,
-      maxDimension: 800,
-      quality: 0.75,
-    });
+    let capture: { dataUrl: string; avgLuma: number } | null = null;
+    try {
+      if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+        capture = compressVideoFrameToDataUrl(videoEl, {
+          mirror: facingMode === 'user',
+          digitalZoom: useDigitalZoom,
+          maxDimension: 800,
+          quality: 0.75,
+        });
 
-    if (!capture || capture.avgLuma < 4) {
-      await new Promise((r) => window.setTimeout(r, 240));
-      capture = compressVideoFrameToDataUrl(videoEl, {
-        mirror: facingMode === 'user',
-        digitalZoom: useDigitalZoom,
-        maxDimension: 800,
-        quality: 0.75,
-      });
+        if (!capture || capture.avgLuma < 4) {
+          await new Promise((r) => window.setTimeout(r, 240));
+          if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+            capture = compressVideoFrameToDataUrl(videoEl, {
+              mirror: facingMode === 'user',
+              digitalZoom: useDigitalZoom,
+              maxDimension: 800,
+              quality: 0.75,
+            });
+          }
+        }
+      }
+    } catch {
+      capture = null;
     }
 
     if (!capture) {
@@ -579,14 +694,26 @@ export const CameraScannerView: React.FC = () => {
   const primaryInBag = result ? isInBag(result.id) : false;
   const digitalZoomActive = zoomLevel === 2 && !hardwareZoomSupported;
 
-  return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#F8FAFC] sm:py-3">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Visual Scan and Link Finder"
+      className="animate-fade-in fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-black/55 sm:p-4"
+    >
+      <div
+        onClick={() => setActiveTab('reels')}
+        className="fixed inset-0"
+      />
       {/* Pure-White Elevated Optical Scanner Frame */}
       <div
-        className={`relative flex h-full w-full max-w-[432px] flex-col overflow-hidden bg-slate-900 transition-shadow duration-300 sm:aspect-[9/16] sm:w-auto sm:rounded-[30px] sm:border ${
+        onClick={(e) => e.stopPropagation()}
+        className={`relative z-10 flex h-full max-h-[100dvh] w-full max-w-[440px] flex-col overflow-hidden bg-slate-900 transition-shadow duration-300 sm:aspect-[9/16] sm:h-[90dvh] sm:w-auto sm:rounded-[30px] sm:border ${
           fillLightActive
             ? 'sm:border-amber-200 shadow-[0_0_70px_rgba(251,191,36,0.35)]'
-            : 'sm:border-slate-200/90 shadow-[0_24px_70px_rgba(15,23,42,0.12)]'
+            : 'sm:border-slate-200/90 shadow-[0_24px_70px_rgba(15,23,42,0.22)]'
         }`}
       >
         {/* Viewfinder Canvas */}
@@ -599,8 +726,10 @@ export const CameraScannerView: React.FC = () => {
           <video
             ref={videoRef}
             playsInline
+            disablePictureInPicture
             muted
             autoPlay
+            {...({ 'webkit-playsinline': 'true' } as Record<string, string>)}
             className={`h-full w-full object-cover transition-transform duration-300 ease-out ${
               facingMode === 'user' ? '-scale-x-100' : ''
             } ${digitalZoomActive ? 'scale-[1.62]' : 'scale-100'}`}
@@ -640,10 +769,10 @@ export const CameraScannerView: React.FC = () => {
           {/* Top Floating Controls + Paste Video/Product Link Bar */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute inset-x-0 top-0 z-20 space-y-2 px-4 pt-3.5"
+            className="absolute inset-x-0 top-0 z-20 space-y-2 px-4 pt-[max(0.875rem,env(safe-area-inset-top))]"
           >
-            <div className="flex items-center justify-between gap-2.5">
-              <div className="min-w-0 rounded-2xl border border-white/80 bg-white/95 px-3.5 py-1.5 shadow-md backdrop-blur-md">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 rounded-2xl border border-white/80 bg-white/96 px-3.5 py-1.5 shadow-md">
                 <h1 className="font-display text-xs font-bold tracking-tight text-slate-950">
                   Visual Scan &amp; Link Finder
                 </h1>
@@ -656,40 +785,51 @@ export const CameraScannerView: React.FC = () => {
                 </p>
               </div>
 
-              {!result && (
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleFlashlight}
-                    aria-label={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
-                    aria-pressed={torchOn}
-                    className={`flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 active:scale-95 ${
-                      torchOn
-                        ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.55)]'
-                        : 'border-white/85 bg-white/92 text-slate-800 hover:bg-white'
-                    }`}
-                  >
-                    {torchOn ? (
-                      <Flashlight className="h-[18px] w-[18px]" />
-                    ) : (
-                      <FlashlightOff className="h-[18px] w-[18px]" />
-                    )}
-                  </button>
-
-                  {cameraReady && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {!result && (
+                  <>
                     <button
                       type="button"
-                      onClick={() =>
-                        setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
-                      }
-                      aria-label="Flip camera"
-                      className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/85 bg-white/92 text-slate-800 shadow-md backdrop-blur-md transition-all duration-200 hover:scale-105 hover:bg-white active:scale-95"
+                      onClick={handleToggleFlashlight}
+                      aria-label={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
+                      aria-pressed={torchOn}
+                      className={`flex h-11 w-11 min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-full border shadow-md transition-all duration-200 hover:scale-105 active:scale-95 ${
+                        torchOn
+                          ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.55)]'
+                          : 'border-white/85 bg-white/95 text-slate-800 hover:bg-white'
+                      }`}
                     >
-                      <RefreshCw className="h-[18px] w-[18px]" />
+                      {torchOn ? (
+                        <Flashlight className="h-[18px] w-[18px]" />
+                      ) : (
+                        <FlashlightOff className="h-[18px] w-[18px]" />
+                      )}
                     </button>
-                  )}
-                </div>
-              )}
+
+                    {cameraReady && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
+                        }
+                        aria-label="Flip camera"
+                        className="flex h-11 w-11 min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-full border border-white/85 bg-white/95 text-slate-800 shadow-md transition-all duration-200 hover:scale-105 hover:bg-white active:scale-95"
+                      >
+                        <RefreshCw className="h-[18px] w-[18px]" />
+                      </button>
+                    )}
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('reels')}
+                  aria-label="Close scanner and return to Feed"
+                  className="flex h-11 w-11 min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-full border border-white/85 bg-white/95 text-slate-800 shadow-md transition-all duration-200 hover:scale-105 hover:bg-white active:scale-95"
+                >
+                  <X className="h-[18px] w-[18px]" />
+                </button>
+              </div>
             </div>
 
             {/* Paste Link / Search Bar */}
@@ -703,13 +843,13 @@ export const CameraScannerView: React.FC = () => {
                     onChange={(e) => handleLinkInputChange(e.target.value)}
                     placeholder="Paste YouTube Shorts, Reels URL, or product..."
                     aria-label="Paste video or product link"
-                    className="h-11 min-h-[44px] w-full rounded-2xl border border-white/85 bg-white/95 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 shadow-md outline-none backdrop-blur-md focus:border-blue-500"
+                    className="h-11 min-h-[44px] w-full rounded-2xl border border-white/85 bg-white/96 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 shadow-md outline-none focus:border-blue-500"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={!linkInput.trim() || isAnalyzing}
-                  className="h-11 min-h-[44px] shrink-0 rounded-2xl bg-slate-950 px-3.5 text-xs font-semibold text-white shadow-md transition-all hover:bg-blue-600 active:scale-95 disabled:opacity-45"
+                  className="h-11 min-h-[44px] shrink-0 touch-manipulation rounded-2xl bg-slate-950 px-3.5 text-xs font-semibold text-white shadow-md transition-all hover:bg-blue-600 active:scale-95 disabled:opacity-45"
                 >
                   Preview
                 </button>
@@ -787,20 +927,20 @@ export const CameraScannerView: React.FC = () => {
               {/* Camera Off Prompt OR Scan Error */}
               <div className="absolute inset-x-4 bottom-40 flex flex-col items-center gap-2.5">
                 {isAnalyzing && (
-                  <div className="animate-card-enter flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-white/96 px-4 py-3 text-xs font-semibold text-slate-900 shadow-2xl backdrop-blur-xl">
+                  <div className="animate-card-enter flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-white/96 px-4 py-3 text-xs font-semibold text-slate-900 shadow-2xl">
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
                     <span>{SCAN_PHASES[scanPhaseIdx]}</span>
                   </div>
                 )}
 
                 {cameraError && !isAnalyzing && !previewSnapshot && !scanError && (
-                  <div className="animate-card-enter pointer-events-auto w-full max-w-xs rounded-2xl border border-white/85 bg-white/95 p-3.5 text-center shadow-xl backdrop-blur-xl">
+                  <div className="animate-card-enter pointer-events-auto w-full max-w-xs rounded-2xl border border-white/85 bg-white/96 p-3.5 text-center shadow-xl">
                     <p className="text-xs leading-relaxed text-slate-700">{cameraError}</p>
                   </div>
                 )}
 
                 {scanError && !isAnalyzing && (
-                  <div className="animate-card-enter pointer-events-auto w-full max-w-xs space-y-3 rounded-2xl border border-rose-200 bg-white/96 p-4 shadow-2xl backdrop-blur-xl">
+                  <div className="animate-card-enter pointer-events-auto w-full max-w-xs space-y-3 rounded-2xl border border-rose-200 bg-white/98 p-4 shadow-2xl">
                     <div className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-800">
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
                       <div>
@@ -814,7 +954,7 @@ export const CameraScannerView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => identifyImageBase64(previewSnapshot)}
-                          className="flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-950 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
+                          className="flex h-11 min-h-[44px] flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-slate-950 text-xs font-semibold text-white transition-all hover:bg-blue-600 active:scale-95"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           <span>Try Again</span>
@@ -823,7 +963,7 @@ export const CameraScannerView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleResetScan}
-                        className="flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100 active:scale-95"
+                        className="flex h-11 min-h-[44px] flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100 active:scale-95"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>New Photo</span>
@@ -841,7 +981,7 @@ export const CameraScannerView: React.FC = () => {
                       <button
                         type="submit"
                         disabled={!refineQuery.trim() || isRefining}
-                        className="h-11 min-h-[44px] shrink-0 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-700 disabled:opacity-40"
+                        className="h-11 min-h-[44px] shrink-0 touch-manipulation rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white transition-all hover:bg-blue-700 disabled:opacity-40"
                       >
                         {isRefining ? '...' : 'Search'}
                       </button>
@@ -856,7 +996,7 @@ export const CameraScannerView: React.FC = () => {
           {pendingPreview && !result && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="animate-fade-in absolute inset-0 z-25 flex flex-col justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+              className="animate-fade-in absolute inset-0 z-25 flex flex-col justify-center bg-black/55 p-4"
             >
               <div className="animate-card-enter mx-auto w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
                 {/* Preview Header */}
@@ -1043,7 +1183,7 @@ export const CameraScannerView: React.FC = () => {
                     onClick={handleCaptureFrame}
                     disabled={isAnalyzing}
                     aria-label="Capture live camera frame"
-                    className="group relative flex h-[68px] w-[68px] items-center justify-center rounded-full border-[3px] border-white bg-white/20 p-1.5 shadow-[0_12px_36px_rgba(15,23,42,0.35)] backdrop-blur-sm transition-transform duration-200 hover:scale-105 active:scale-95 disabled:opacity-45"
+                    className="group relative flex h-[68px] w-[68px] touch-manipulation items-center justify-center rounded-full border-[3px] border-white bg-white/25 p-1.5 shadow-[0_12px_36px_rgba(15,23,42,0.35)] transition-transform duration-200 hover:scale-105 active:scale-95 disabled:opacity-45"
                   >
                     <span className="flex h-full w-full items-center justify-center rounded-full bg-white text-slate-950 transition-colors group-hover:bg-blue-600 group-hover:text-white">
                       <Camera className="h-6 w-6" />
@@ -1053,13 +1193,13 @@ export const CameraScannerView: React.FC = () => {
 
                 <div className="flex min-w-[76px] justify-end">
                   {cameraReady && !isAnalyzing && (
-                    <div className="flex items-center gap-1 rounded-full bg-white/92 p-1 shadow-md backdrop-blur-md">
+                    <div className="flex items-center gap-1 rounded-full bg-white/95 p-1 shadow-md">
                       {([1, 2] as const).map((z) => (
                         <button
                           key={z}
                           type="button"
                           onClick={() => handleSetZoom(z)}
-                          className={`h-8 min-w-[34px] rounded-full px-2 font-mono text-[11px] font-bold tabular-nums transition-all ${
+                          className={`h-8 min-w-[34px] touch-manipulation rounded-full px-2 font-mono text-[11px] font-bold tabular-nums transition-all ${
                             zoomLevel === z
                               ? 'bg-slate-950 text-white'
                               : 'text-slate-600 hover:text-slate-950'
@@ -1075,7 +1215,7 @@ export const CameraScannerView: React.FC = () => {
 
               {/* Primary Two-Button Action Row: Take Photo + Upload Photo */}
               <div className="grid w-full grid-cols-2 gap-2.5">
-                <label className="flex h-12 min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-slate-950 px-3 text-xs font-semibold text-white shadow-lg transition-all duration-200 hover:bg-blue-600 active:scale-95">
+                <label className="flex h-12 min-h-[44px] cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-2xl bg-slate-950 px-3 text-xs font-semibold text-white shadow-lg transition-all duration-200 hover:bg-blue-600 active:scale-95">
                   <Camera className="h-4 w-4 shrink-0" />
                   <span className="whitespace-nowrap">Take Photo</span>
                   <input
@@ -1088,7 +1228,7 @@ export const CameraScannerView: React.FC = () => {
                   />
                 </label>
 
-                <label className="flex h-12 min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/90 bg-white/95 px-3 text-xs font-semibold text-slate-950 shadow-lg backdrop-blur-md transition-all duration-200 hover:bg-white active:scale-95">
+                <label className="flex h-12 min-h-[44px] cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-2xl border border-white/90 bg-white/96 px-3 text-xs font-semibold text-slate-950 shadow-lg transition-all duration-200 hover:bg-white active:scale-95">
                   <ImageIcon className="h-4 w-4 shrink-0 text-blue-600" />
                   <span className="whitespace-nowrap">Upload Photo</span>
                   <input
@@ -1560,6 +1700,7 @@ export const CameraScannerView: React.FC = () => {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

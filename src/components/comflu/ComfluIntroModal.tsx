@@ -18,7 +18,7 @@ export const ComfluIntroModal: React.FC = () => {
   };
 
   return (
-    <div className="animate-fade-in fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+    <div className="animate-fade-in fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 p-4">
       <div className="fixed inset-0" onClick={handleClose} />
 
       <div className="animate-card-enter relative z-10 flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_28px_80px_rgba(15,23,42,0.22)]">

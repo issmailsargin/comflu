@@ -112,33 +112,40 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
 
     try {
       const productQuery = highlightedProduct?.name || video.title;
-
       const el = mp4VideoRef.current;
-      if (!video.youtubeId && el && el.videoWidth > 0 && el.videoHeight > 0) {
-        const vw = el.videoWidth;
-        const vh = el.videoHeight;
-        const maxDim = 800;
-        const longest = Math.max(vw, vh);
-        const scale = longest > maxDim ? maxDim / longest : 1;
 
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(vw * scale));
-        canvas.height = Math.max(1, Math.round(vh * scale));
+      // Only run canvas capture when active media is a ready HTMLVideoElement (never YouTube iframe)
+      if (!video.youtubeId && el && el.readyState >= 2 && el.videoWidth > 0 && el.videoHeight > 0) {
+        try {
+          const vw = el.videoWidth;
+          const vh = el.videoHeight;
+          const maxDim = 800;
+          const longest = Math.max(vw, vh);
+          const scale = longest > maxDim ? maxDim / longest : 1;
 
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          try {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(vw * scale));
+          canvas.height = Math.max(1, Math.round(vh * scale));
+
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
             ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
             const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
-            launchFrameScan(capturedDataUrl, productQuery, video.id);
+            launchFrameScan(capturedDataUrl, productQuery, video.id, highlightedProduct);
             return;
-          } catch {
-            // Fall through to grounded product query scan
           }
+        } catch {
+          // SecurityError / InvalidStateError on iPadOS Safari -> seamless fallback below
         }
       }
 
-      launchQueryScan(productQuery, video.posterUrl, video.id);
+      launchQueryScan(
+        productQuery,
+        video.posterUrl,
+        video.id,
+        highlightedProduct,
+        video.caption
+      );
     } finally {
       setIsCapturingFrame(false);
     }
@@ -147,10 +154,10 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
   const channelLabel = video.channelName || video.creatorName;
 
   return (
-    <div className="flex h-full w-full items-center justify-center px-2 py-2 sm:px-4 sm:py-3">
-      <div className="flex h-full max-h-[calc(100dvh-110px)] max-w-full items-end justify-center gap-2 sm:gap-3">
-        {/* Clean Masked 9:16 Video Frame */}
-        <div className="relative aspect-[9/16] h-full max-w-[calc(100%-54px)] overflow-hidden rounded-[22px] border border-slate-200/85 bg-slate-950 shadow-[0_14px_38px_rgba(15,23,42,0.1)]">
+    <div className="relative flex h-[100dvh] min-h-[100dvh] w-full shrink-0 items-center justify-center overflow-hidden px-2 pb-[96px] pt-[108px] sm:px-4">
+      <div className="mx-auto flex h-full w-full max-w-[440px] shrink-0 items-end justify-center gap-2 sm:gap-3">
+        {/* Clean Masked Vertical Video Frame (fixed column on tablet/desktop, full-height portrait on mobile) */}
+        <div className="relative h-full min-w-0 flex-1 overflow-hidden rounded-[22px] border border-slate-200/85 bg-slate-950 shadow-[0_14px_38px_rgba(15,23,42,0.1)] md:aspect-[9/16] md:flex-none md:w-auto md:max-w-[calc(440px-56px)]">
           <ReelPlayer
             youtubeId={video.youtubeId}
             mp4Url={video.videoUrl}
@@ -199,9 +206,9 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
               </p>
             </div>
 
-            {/* Always-Visible Floating Product & Best Price Card */}
+            {/* Always-Visible Floating Product & Best Price Card (no backdrop-blur over video) */}
             {highlightedProduct && (
-              <div className="rounded-2xl border border-white/80 bg-white/95 p-2.5 text-slate-950 shadow-[0_12px_32px_rgba(15,23,42,0.22)] backdrop-blur-md">
+              <div className="rounded-2xl border border-white/90 bg-white/96 p-2.5 text-slate-950 shadow-[0_12px_32px_rgba(15,23,42,0.22)]">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
@@ -215,9 +222,11 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                   <button
                     type="button"
                     onClick={handleSave}
+                    onTouchStart={stopBubble}
+                    onPointerDown={stopBubble}
                     aria-label={alreadyInBag ? 'Saved in Bag' : 'Save product to Bag'}
                     title={alreadyInBag ? 'Saved in Bag' : 'Save to Bag'}
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 ${
+                    className={`relative z-30 flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-xl border transition-all active:scale-95 ${
                       alreadyInBag
                         ? 'border-emerald-200 bg-emerald-600 text-white'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
@@ -260,7 +269,9 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
                 <button
                   type="button"
                   onClick={handleOpenComparePrices}
-                  className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600 active:scale-[0.99]"
+                  onTouchStart={stopBubble}
+                  onPointerDown={stopBubble}
+                  className="relative z-30 mt-2 flex h-9 w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600 active:scale-[0.99]"
                 >
                   <BarChart3 className="h-3.5 w-3.5" />
                   <span>Compare Prices</span>
@@ -270,17 +281,23 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
           </div>
         </div>
 
-        {/* Compact Right-Side Vertical Action Rail */}
-        <div className="flex w-[44px] shrink-0 flex-col items-center gap-3 pb-2">
+        {/* Compact Right-Side Vertical Action Rail (z-30, touch-manipulation) */}
+        <div
+          onClick={stopBubble}
+          onTouchStart={stopBubble}
+          onPointerDown={stopBubble}
+          className="relative z-30 flex w-[44px] shrink-0 flex-col items-center gap-3 pb-2"
+        >
           <button
             type="button"
             onClick={handleScanFrame}
+            onTouchStart={stopBubble}
             disabled={isCapturingFrame}
             aria-label="Scan / Find Product"
             title="Scan / Find Product"
-            className="group flex flex-col items-center gap-1 transition-transform active:scale-95 disabled:opacity-60"
+            className="group relative z-30 flex touch-manipulation flex-col items-center gap-1 transition-transform active:scale-95 disabled:opacity-60"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-200/90 bg-blue-50/95 text-blue-600 shadow-xs backdrop-blur-md transition-colors group-hover:border-blue-600 group-hover:bg-blue-600 group-hover:text-white">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-200/90 bg-blue-50/95 text-blue-600 shadow-xs transition-colors group-hover:border-blue-600 group-hover:bg-blue-600 group-hover:text-white">
               <ScanLine className={`h-[17px] w-[17px] ${isCapturingFrame ? 'animate-pulse' : ''}`} />
             </span>
             <span className="text-[10px] font-semibold leading-none text-blue-700">
@@ -291,15 +308,16 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
           <button
             type="button"
             onClick={handleTogglePriceAnalysis}
+            onTouchStart={stopBubble}
             aria-label="Compare Prices"
             aria-pressed={isPricePanelOpen}
-            className="group flex flex-col items-center gap-1 transition-transform active:scale-95"
+            className="group relative z-30 flex touch-manipulation flex-col items-center gap-1 transition-transform active:scale-95"
           >
             <span
-              className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-xs backdrop-blur-md transition-colors ${
+              className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-xs transition-colors ${
                 isPricePanelOpen
                   ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-slate-200/90 bg-white/90 text-slate-800 group-hover:border-blue-300 group-hover:text-blue-600'
+                  : 'border-slate-200/90 bg-white/95 text-slate-800 group-hover:border-blue-300 group-hover:text-blue-600'
               }`}
             >
               <BarChart3 className="h-[17px] w-[17px]" />
@@ -317,14 +335,15 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
             <button
               type="button"
               onClick={handleSave}
+              onTouchStart={stopBubble}
               aria-label={alreadyInBag ? 'Saved in Bag' : 'Save to Bag'}
-              className="group flex flex-col items-center gap-1 transition-transform active:scale-95"
+              className="group relative z-30 flex touch-manipulation flex-col items-center gap-1 transition-transform active:scale-95"
             >
               <span
-                className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-xs backdrop-blur-md transition-colors ${
+                className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-xs transition-colors ${
                   alreadyInBag
                     ? 'border-emerald-200 bg-emerald-600 text-white'
-                    : 'border-slate-200/90 bg-white/90 text-slate-800 group-hover:border-slate-300 group-hover:text-slate-950'
+                    : 'border-slate-200/90 bg-white/95 text-slate-800 group-hover:border-slate-300 group-hover:text-slate-950'
                 }`}
               >
                 <ShoppingBag className="h-[17px] w-[17px]" />
@@ -342,10 +361,11 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({ video, isActive }) => {
           <button
             type="button"
             onClick={handleShare}
+            onTouchStart={stopBubble}
             aria-label="Share video link"
-            className="group flex flex-col items-center gap-1 transition-transform active:scale-95"
+            className="group relative z-30 flex touch-manipulation flex-col items-center gap-1 transition-transform active:scale-95"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/90 bg-white/90 text-slate-800 shadow-xs backdrop-blur-md transition-colors group-hover:border-slate-300 group-hover:text-slate-950">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-slate-800 shadow-xs transition-colors group-hover:border-slate-300 group-hover:text-slate-950">
               <Share2 className="h-[17px] w-[17px]" />
             </span>
             <span className="text-[10px] font-semibold leading-none text-slate-600">

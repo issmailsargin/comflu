@@ -148,6 +148,8 @@ export interface PendingFrameScan {
   queryHint?: string;
   snapshotUrl?: string;
   hint?: string;
+  fallbackProduct?: TaggedProduct;
+  fallbackCaption?: string;
 }
 
 export interface VideoPost {

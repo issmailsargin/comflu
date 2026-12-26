@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ExternalLink,
@@ -22,6 +23,7 @@ import { PriceHistorySparkline } from './PriceHistorySparkline';
 export const ProductBottomSheet: React.FC = () => {
   const {
     state,
+    filteredVideos,
     activeVideo,
     selectedProduct,
     setDetailsSheetOpen,
@@ -44,19 +46,27 @@ export const ProductBottomSheet: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [state.detailsSheetOpen, setDetailsSheetOpen]);
 
-  if (!state.detailsSheetOpen || !activeVideo || !selectedProduct) return null;
+  const currentReel = activeVideo ?? filteredVideos[0] ?? state.videos[0] ?? null;
+  const currentProduct =
+    selectedProduct ??
+    currentReel?.taggedProducts[0] ??
+    state.videos[0]?.taggedProducts[0] ??
+    null;
 
-  const bestOffer = getBestOffer(selectedProduct.offers);
-  const sortedOffers = sortOffers(selectedProduct.offers, 'lowest-price', false);
+  if (!state.detailsSheetOpen || !currentReel || !currentProduct) return null;
+  if (typeof document === 'undefined') return null;
+
+  const bestOffer = getBestOffer(currentProduct.offers);
+  const sortedOffers = sortOffers(currentProduct.offers, 'lowest-price', false);
 
   const lowestTotal = bestOffer ? getTotalPrice(bestOffer) : 0;
   const avgMarketPrice =
-    selectedProduct.offers.length > 0
+    currentProduct.offers.length > 0
       ? Math.max(
           lowestTotal + 4,
           Math.round(
-            selectedProduct.offers.reduce((sum, offer) => sum + getTotalPrice(offer), 0) /
-              selectedProduct.offers.length
+            currentProduct.offers.reduce((sum, offer) => sum + getTotalPrice(offer), 0) /
+              currentProduct.offers.length
           )
         )
       : Math.round(lowestTotal * 1.12);
@@ -64,21 +74,21 @@ export const ProductBottomSheet: React.FC = () => {
   const savingsAmount = Math.max(0, avgMarketPrice - lowestTotal);
   const bestInBag = Boolean(
     bestOffer &&
-      state.bag.some((b) => b.productId === selectedProduct.id && b.store === bestOffer.store)
+      state.bag.some((b) => b.productId === currentProduct.id && b.store === bestOffer.store)
   );
-  const trustScore = Math.min(99, Math.max(94, selectedProduct.trustRating || 96));
+  const trustScore = Math.min(99, Math.max(94, currentProduct.trustRating || 96));
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Price Analysis for ${selectedProduct.name}`}
-      className="animate-fade-in fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+      aria-label={`Price Analysis for ${currentProduct.name}`}
+      className="animate-fade-in fixed inset-0 z-[9999] flex items-end justify-center sm:items-center sm:p-4"
     >
-      {/* Translucent Backdrop — tapping closes without touching underlying Reels scroll position */}
+      {/* Translucent Backdrop — no backdrop-filter over live video/iframe for WebKit */}
       <div
         onClick={() => setDetailsSheetOpen(false)}
-        className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+        className="fixed inset-0 bg-black/55"
       />
 
       {/* Floating Modal / Bottom Sheet */}
@@ -93,11 +103,11 @@ export const ProductBottomSheet: React.FC = () => {
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-              <span className="text-blue-600">{selectedProduct.brand}</span>
+              <span className="text-blue-600">{currentProduct.brand}</span>
               <span className="text-slate-300" aria-hidden="true">
                 ·
               </span>
-              <span className="text-slate-500">{selectedProduct.category}</span>
+              <span className="text-slate-500">{currentProduct.category}</span>
               <span className="text-slate-300" aria-hidden="true">
                 ·
               </span>
@@ -108,7 +118,7 @@ export const ProductBottomSheet: React.FC = () => {
             </div>
 
             <h2 className="mt-1 line-clamp-2 font-display text-base font-bold leading-snug text-slate-950">
-              {selectedProduct.name}
+              {currentProduct.name}
             </h2>
 
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -131,7 +141,7 @@ export const ProductBottomSheet: React.FC = () => {
             type="button"
             onClick={() => setDetailsSheetOpen(false)}
             aria-label="Close Price Analysis"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950"
+            className="flex h-10 w-10 min-h-[44px] min-w-[44px] shrink-0 touch-manipulation items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950"
           >
             <X className="h-4 w-4" />
           </button>
@@ -152,18 +162,18 @@ export const ProductBottomSheet: React.FC = () => {
             >
               Compare Stores ({sortedOffers.length})
             </button>
-            <button
-              type="button"
-              onClick={() => setSectionTab('similar')}
-              className={`h-8 rounded-lg text-xs font-semibold transition-all ${
-                sectionTab === 'similar'
-                  ? 'bg-white text-blue-600 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              Alternatives ({selectedProduct.alternatives.length})
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setSectionTab('similar')}
+                className={`h-8 touch-manipulation rounded-lg text-xs font-semibold transition-all ${
+                  sectionTab === 'similar'
+                    ? 'bg-white text-blue-600 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                Alternatives ({currentProduct.alternatives.length})
+              </button>
+            </div>
 
           {/* Store-by-Store Comparison List (Sorted Lowest to Highest) */}
           {sectionTab === 'exact' && (
@@ -174,7 +184,7 @@ export const ProductBottomSheet: React.FC = () => {
                 const isBest = idx === 0 || (bestOffer?.id === offer.id && offer.inStock);
                 const storeTrust = getSellerTrustScore(offer);
                 const saved = state.bag.some(
-                  (b) => b.productId === selectedProduct.id && b.store === offer.store
+                  (b) => b.productId === currentProduct.id && b.store === offer.store
                 );
 
                 return (
@@ -219,9 +229,9 @@ export const ProductBottomSheet: React.FC = () => {
                     <div className="mt-2.5 flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => addProductToBag(selectedProduct, offer, activeVideo.id)}
+                        onClick={() => addProductToBag(currentProduct, offer, currentReel.id)}
                         aria-label={saved ? 'Saved in Bag' : 'Save offer to Bag'}
-                        className={`inline-flex h-8 items-center gap-1 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
+                        className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
                           saved
                             ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -239,8 +249,8 @@ export const ProductBottomSheet: React.FC = () => {
                         href={offer.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => recordStoreClick(activeVideo.id)}
-                        className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-all active:scale-95 ${
+                        onClick={() => recordStoreClick(currentReel.id)}
+                        className={`inline-flex h-8 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-all active:scale-95 ${
                           isBest
                             ? 'bg-slate-950 text-white hover:bg-blue-600'
                             : 'border border-slate-200 bg-slate-50 text-slate-900 hover:bg-slate-100'
@@ -259,7 +269,7 @@ export const ProductBottomSheet: React.FC = () => {
           {/* Budget Alternatives Tab */}
           {sectionTab === 'similar' && (
             <div className="space-y-2.5">
-              {selectedProduct.alternatives.map((alt) => {
+              {currentProduct.alternatives.map((alt) => {
                 const saved = isInBag(alt.id);
                 const delivery = alt.deliveryEstimate ?? 'Free 2-day';
 
@@ -290,8 +300,8 @@ export const ProductBottomSheet: React.FC = () => {
                             productId: alt.id,
                             productName: alt.name,
                             brand: alt.brand,
-                            imageUrl: selectedProduct.imageUrl,
-                            focalPoint: selectedProduct.focalPoint,
+                            imageUrl: currentProduct.imageUrl,
+                            focalPoint: currentProduct.focalPoint,
                             store: alt.store,
                             price: alt.price,
                             shippingCost: alt.shippingCost ?? 0,
@@ -301,7 +311,7 @@ export const ProductBottomSheet: React.FC = () => {
                             url: alt.url,
                           })
                         }
-                        className={`inline-flex h-8 items-center gap-1 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
+                        className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-xl border px-3 text-xs font-semibold transition-all active:scale-95 ${
                           saved
                             ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -319,8 +329,8 @@ export const ProductBottomSheet: React.FC = () => {
                         href={alt.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => recordStoreClick(activeVideo.id)}
-                        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-900 transition-all hover:bg-slate-100 active:scale-95"
+                        onClick={() => recordStoreClick(currentReel.id)}
+                        className="inline-flex h-8 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-900 transition-all hover:bg-slate-100 active:scale-95"
                       >
                         <span>Go to Store</span>
                         <ExternalLink className="h-3 w-3" />
@@ -334,10 +344,10 @@ export const ProductBottomSheet: React.FC = () => {
 
           {/* Simple 30-Day Price Trend Summary */}
           <PriceHistorySparkline
-            valueScore={selectedProduct.valueScore}
+            valueScore={currentProduct.valueScore}
             trustRating={trustScore}
-            worthBreakdown={selectedProduct.worthBreakdown}
-            priceHistory30d={selectedProduct.priceHistory30d}
+            worthBreakdown={currentProduct.worthBreakdown}
+            priceHistory30d={currentProduct.priceHistory30d}
           />
         </div>
 
@@ -346,8 +356,8 @@ export const ProductBottomSheet: React.FC = () => {
           {bestOffer && (
             <button
               type="button"
-              onClick={() => addProductToBag(selectedProduct, bestOffer, activeVideo.id)}
-              className={`flex h-11 w-full items-center justify-center gap-2 rounded-2xl text-sm font-semibold transition-all active:scale-[0.99] ${
+              onClick={() => addProductToBag(currentProduct, bestOffer, currentReel.id)}
+              className={`flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-2xl text-sm font-semibold transition-all active:scale-[0.99] ${
                 bestInBag
                   ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
                   : 'bg-slate-950 text-white shadow-sm hover:bg-blue-600'
@@ -374,6 +384,7 @@ export const ProductBottomSheet: React.FC = () => {
           </p>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

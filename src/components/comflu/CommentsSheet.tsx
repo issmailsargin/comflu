@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Heart, Send, MessageCircle } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 
@@ -10,7 +11,7 @@ export const CommentsSheet: React.FC = () => {
   if (!state.commentsVideoId) return null;
 
   const video = state.videos.find((v) => v.id === state.commentsVideoId);
-  if (!video) return null;
+  if (!video || typeof document === 'undefined') return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -19,8 +20,8 @@ export const CommentsSheet: React.FC = () => {
     setText('');
   };
 
-  return (
-    <div className="animate-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/40 backdrop-blur-sm">
+  return createPortal(
+    <div className="animate-fade-in fixed inset-0 z-[9999] flex items-end justify-center bg-black/55">
       <div className="fixed inset-0" onClick={() => setCommentsVideoId(null)} />
 
       <div className="animate-sheet-rise relative z-10 flex h-[70dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
@@ -111,6 +112,7 @@ export const CommentsSheet: React.FC = () => {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

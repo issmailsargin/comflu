@@ -6,7 +6,7 @@ export const TopHeader: React.FC = () => {
   const { state, bagCount, setActiveTab, setAboutModalOpen, openWaitlistModal } = useComflu();
 
   return (
-    <header className="relative z-30 shrink-0 border-b border-slate-100 bg-white/95 backdrop-blur-xl">
+    <header className="relative z-30 shrink-0 border-b border-slate-100 bg-white">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
         {/* Left: Brand Identity */}
         <button

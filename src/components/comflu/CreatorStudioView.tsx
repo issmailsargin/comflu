@@ -292,7 +292,7 @@ export const CreatorStudioView: React.FC = () => {
   };
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-[#F8FAFC] px-4 py-5 sm:px-6">
+    <div className="h-[100dvh] min-h-[100dvh] w-full overflow-y-auto bg-[#F8FAFC] px-4 pb-28 pt-16 sm:px-6">
       <div className="mx-auto max-w-4xl space-y-5 pb-8">
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -519,9 +519,11 @@ export const CreatorStudioView: React.FC = () => {
                     controls
                     muted
                     playsInline
+                    disablePictureInPicture
                     loop
                     preload="metadata"
                     crossOrigin="anonymous"
+                    {...({ 'webkit-playsinline': 'true' } as Record<string, string>)}
                     className="aspect-video w-full bg-slate-950 object-cover"
                   />
                 ) : (
@@ -758,7 +760,9 @@ export const CreatorStudioView: React.FC = () => {
                       loop
                       autoPlay
                       playsInline
+                      disablePictureInPicture
                       preload="metadata"
+                      {...({ 'webkit-playsinline': 'true' } as Record<string, string>)}
                       className="h-24 w-full shrink-0 rounded-xl border border-slate-200 bg-slate-950 object-cover sm:h-16 sm:w-28"
                     />
                   )}

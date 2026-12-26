@@ -19,13 +19,13 @@ export const LegalReaderModal: React.FC<LegalReaderModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-end justify-center p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[10020] flex items-end justify-center p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="legal-reader-title"
     >
       <div
-        className="animate-fade-in absolute inset-0 bg-slate-950/55 backdrop-blur-sm"
+        className="animate-fade-in absolute inset-0 bg-black/55"
         onClick={onClose}
       />
 

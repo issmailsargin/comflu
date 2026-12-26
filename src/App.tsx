@@ -14,29 +14,31 @@ import { ToastStack } from './components/comflu/ToastStack';
 import { FooterBar } from './components/comflu/FooterBar';
 import { LegalOnboardingModal } from './components/comflu/LegalOnboardingModal';
 import { LegalReaderModal } from './components/comflu/LegalReaderModal';
+import { ErrorBoundary } from './components/comflu/ErrorBoundary';
 
 const ComfluAppShell: React.FC = () => {
   const { state } = useComflu();
   const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden overflow-x-hidden bg-white text-slate-900">
-      {/* Sleek Pure-White Top Navigation Bar */}
-      <TopHeader />
+    <div className="relative h-[100dvh] min-h-[100dvh] w-full overflow-hidden overflow-x-hidden bg-white text-slate-900">
+      {/* Sleek Pure-White Top Navigation Bar pinned above stage */}
+      <div className="absolute inset-x-0 top-0 z-30">
+        <TopHeader />
+      </div>
 
-      {/* Main Stage */}
-      <main className="relative min-h-0 flex-1 overflow-hidden bg-white">
-        {state.activeTab === 'reels' && <VideoFeedStage />}
+      {/* Main Stage locked to 100dvh so Reels never shrink or lose scroll position */}
+      <main className="relative h-[100dvh] min-h-[100dvh] w-full shrink-0 overflow-hidden bg-white">
+        {state.activeTab === 'post' ? <CreatorStudioView /> : <VideoFeedStage />}
         {state.activeTab === 'camera' && <CameraScannerView />}
-        {state.activeTab === 'post' && <CreatorStudioView />}
         {state.activeTab === 'bag' && <BagView />}
       </main>
 
-      {/* Bottom Tab Navigation Bar */}
-      <BottomNav />
-
-      {/* Persistent Legal Links & Transparency Disclaimer Footer */}
-      <FooterBar onOpenDocument={setLegalDoc} />
+      {/* Bottom Tab Navigation Bar & Legal Footer pinned cleanly at bottom */}
+      <div className="absolute inset-x-0 bottom-0 z-30">
+        <BottomNav />
+        <FooterBar onOpenDocument={setLegalDoc} />
+      </div>
 
       {/* Modals, Sheets & Toast Feedback */}
       <CommentsSheet />
@@ -58,8 +60,10 @@ const ComfluAppShell: React.FC = () => {
 
 export default function App() {
   return (
-    <ComfluProvider>
-      <ComfluAppShell />
-    </ComfluProvider>
+    <ErrorBoundary>
+      <ComfluProvider>
+        <ComfluAppShell />
+      </ComfluProvider>
+    </ErrorBoundary>
   );
 }

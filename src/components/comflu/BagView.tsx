@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ShoppingBag,
   Trash2,
@@ -9,6 +10,7 @@ import {
   Clock,
   Bell,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import { formatUSD, formatUpdatedTimestamp } from '../../utils/pricing';
@@ -17,17 +19,40 @@ import { MediaImage } from './MediaImage';
 export const BagView: React.FC = () => {
   const { state, removeFromBag, setActiveTab, setActiveVideo, openWaitlistModal } = useComflu();
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveTab('reels');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setActiveTab]);
+
+  if (typeof document === 'undefined') return null;
+
   const estimatedTotal = state.bag.reduce(
     (sum, item) => sum + item.price + item.shippingCost,
     0
   );
 
-  return (
-    <div className="flex h-full w-full justify-center overflow-hidden bg-[#F8FAFC]">
-      <div className="flex h-full w-full max-w-3xl flex-col overflow-hidden">
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Saved Bag"
+      className="animate-fade-in fixed inset-0 z-[9999] flex items-end justify-center sm:items-center sm:p-4"
+    >
+      <div
+        onClick={() => setActiveTab('reels')}
+        className="fixed inset-0 bg-black/55"
+      />
+
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="animate-sheet-rise relative z-10 flex h-[88dvh] max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-[#F8FAFC] pb-[env(safe-area-inset-bottom)] shadow-[0_24px_70px_rgba(15,23,42,0.28)] sm:rounded-3xl"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200/80 bg-white px-5 py-4 sm:px-8">
-          <div>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-5 py-4 sm:px-8">
+          <div className="min-w-0">
             <h1 className="font-display text-lg font-bold tracking-tight text-slate-950">
               Saved Bag
             </h1>
@@ -35,25 +60,35 @@ export const BagView: React.FC = () => {
               Saved third-party store matches with estimated total
             </p>
           </div>
-          {state.bag.length > 0 ? (
-            <div className="text-right">
-              <span className="block text-[11px] font-medium text-slate-500">
-                Est. Total ({state.bag.length} {state.bag.length === 1 ? 'item' : 'items'})
-              </span>
-              <span className="font-mono text-base font-bold tabular-nums text-emerald-600">
-                {formatUSD(estimatedTotal)}
-              </span>
-            </div>
-          ) : (
+          <div className="flex shrink-0 items-center gap-3">
+            {state.bag.length > 0 ? (
+              <div className="text-right">
+                <span className="block text-[11px] font-medium text-slate-500">
+                  Est. Total ({state.bag.length} {state.bag.length === 1 ? 'item' : 'items'})
+                </span>
+                <span className="font-mono text-base font-bold tabular-nums text-emerald-600">
+                  {formatUSD(estimatedTotal)}
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openWaitlistModal('Price-Drop Alerts')}
+                className="hidden touch-manipulation items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 sm:inline-flex"
+              >
+                <Bell className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Price Alerts</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => openWaitlistModal('Price-Drop Alerts')}
-              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 sm:inline-flex"
+              onClick={() => setActiveTab('reels')}
+              aria-label="Close Saved Bag"
+              className="flex h-10 w-10 min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
             >
-              <Bell className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Price Alerts</span>
+              <X className="h-4 w-4" />
             </button>
-          )}
+          </div>
         </div>
 
         {/* Bag Items */}
@@ -210,6 +245,7 @@ export const BagView: React.FC = () => {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

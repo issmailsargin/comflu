@@ -40,7 +40,7 @@ export const BottomNav: React.FC = () => {
   return (
     <nav
       aria-label="Bottom navigation"
-      className="z-40 shrink-0 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.04)] backdrop-blur-xl"
+      className="z-40 shrink-0 border-t border-slate-200/80 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.04)]"
     >
       <div className="mx-auto grid h-[64px] max-w-lg grid-cols-4 items-center px-2">
         {tabs.map((tab) => {

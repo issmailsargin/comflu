@@ -210,8 +210,10 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({
           loop
           muted={isMuted}
           playsInline
+          disablePictureInPicture
           preload="auto"
           crossOrigin="anonymous"
+          {...({ 'webkit-playsinline': 'true' } as Record<string, string>)}
           onPlay={() => {
             setIsPlaying(true);
             onPlayingChange?.(true);
@@ -244,16 +246,16 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({
             handleTogglePlayPause(e as unknown as React.MouseEvent);
           }
         }}
-        className="absolute inset-0 z-10 cursor-pointer"
+        className="absolute inset-0 z-10 cursor-pointer touch-manipulation"
       />
 
-      {/* Sleek Translucent Dark Glass Comflu Pause Overlay (hides YouTube "More Videos" shelf when paused) */}
+      {/* Sleek Translucent Dark Comflu Pause Overlay (no backdrop-filter over video/iframe for WebKit) */}
       {isActive && !isPlaying && (
         <div
           onClick={handleTogglePlayPause}
-          className="absolute inset-0 z-20 flex cursor-pointer flex-col items-center justify-center gap-3 bg-slate-950/65 backdrop-blur-md transition-opacity duration-200"
+          className="absolute inset-0 z-20 flex cursor-pointer touch-manipulation flex-col items-center justify-center gap-3 bg-slate-950/70 transition-opacity duration-200"
         >
-          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white shadow-lg backdrop-blur-md transition-transform hover:scale-105">
+          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white shadow-lg transition-transform hover:scale-105">
             <Play className="h-7 w-7 translate-x-0.5 fill-white" />
           </span>
           <span className="text-xs font-semibold tracking-wide text-white/90">
@@ -268,7 +270,7 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({
           key={tapPulse.key}
           className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
         >
-          <span className="animate-tap-pulse flex h-14 w-14 items-center justify-center rounded-full bg-slate-950/55 text-white backdrop-blur-md">
+          <span className="animate-tap-pulse flex h-14 w-14 items-center justify-center rounded-full bg-slate-950/65 text-white">
             {tapPulse.icon === 'play' ? (
               <Play className="h-6 w-6 translate-x-0.5 fill-white" />
             ) : (
@@ -278,13 +280,15 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({
         </div>
       )}
 
-      {/* Top-Right Sleek Floating Mute/Unmute Toggle (36px x 36px glass circle) */}
+      {/* Top-Right Sleek Floating Mute/Unmute Toggle (36px x 36px circle) */}
       <button
         type="button"
         onClick={handleToggleMute}
+        onTouchStart={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
         aria-label={isMuted ? 'Unmute video' : 'Mute video'}
         title={isMuted ? 'Unmute' : 'Mute'}
-        className="absolute right-3 top-3 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-white/50 bg-white/85 text-slate-900 shadow-sm backdrop-blur-md transition-all hover:bg-white active:scale-95"
+        className="absolute right-3 top-3 z-30 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-white/60 bg-white/95 text-slate-900 shadow-sm transition-all hover:bg-white active:scale-95"
       >
         {isMuted ? (
           <VolumeX className="h-4 w-4" />

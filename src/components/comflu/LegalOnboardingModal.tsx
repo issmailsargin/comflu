@@ -43,7 +43,7 @@ export const LegalOnboardingModal: React.FC<LegalOnboardingModalProps> = ({ onOp
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="legal-onboarding-title"
