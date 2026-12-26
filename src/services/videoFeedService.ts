@@ -1,8 +1,10 @@
-import { VERIFIED_VIDEO_FEED } from '../data/realVideoFeed';
+import { VERIFIED_SHORTS_FEED } from '../data/realVideoFeed';
+import { MEDIA_ASSETS } from '../data/mediaAssets';
 import {
   CreatorPublishedVideo,
   ReelCategory,
-  VerifiedVideoFeedItem,
+  StoreName,
+  VerifiedShortItem,
   VideoPost,
 } from '../types/commerce';
 import {
@@ -11,16 +13,215 @@ import {
   parsePriceString,
   parseTrustScoreOutOf10,
 } from '../utils/pricing';
-import { buildYouTubeThumbnailUrl } from '../utils/youtube';
+import { getYouTubeThumbnailUrl } from '../utils/youtube';
 
-export const CREATOR_VIDEOS_STORAGE_KEY = 'comflu_creator_videos';
+export const CREATOR_VIDEOS_STORAGE_KEY = 'comflu_creator_videos_v2';
+
+/**
+ * Optional local Vite MP4 bundle loader if .mp4 files are dropped in `src/assets/reels/`.
+ */
+const LOCAL_MP4_MODULES = import.meta.glob<string>('../assets/reels/*.mp4', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+
+export function inferCategoryFromFilename(rawText: string): ReelCategory {
+  const lower = rawText.toLowerCase();
+  if (
+    /\b(beauty|skin|skincare|serum|cream|makeup|lipstick|lip|balm|mascara|perfume|fragrance|hair|airwrap|supersonic|styler|cleanser|lotion|cosmetic|glow|spf|sephora|rhode|rare)\b/.test(
+      lower
+    )
+  ) {
+    return 'Beauty';
+  }
+  if (
+    /\b(fashion|shoe|shoes|sneaker|sneakers|nike|adidas|jordan|jacket|coat|hoodie|shirt|dress|jeans|denim|bag|handbag|tote|sunglass|watch|jewelry|apparel|outfit|boot|boots|running)\b/.test(
+      lower
+    )
+  ) {
+    return 'Fashion';
+  }
+  if (
+    /\b(tech|phone|iphone|samsung|pixel|laptop|macbook|ipad|tablet|headphone|headphones|earbud|earbuds|airpod|airpods|sony|bose|ssd|keyboard|mouse|monitor|speaker|audio|gaming|console)\b/.test(
+      lower
+    )
+  ) {
+    return 'Tech';
+  }
+  return 'Gadgets';
+}
+
+export function getDefaultPosterForCategory(category: ReelCategory): string {
+  switch (category) {
+    case 'Beauty':
+      return MEDIA_ASSETS.cosmeticsLight;
+    case 'Fashion':
+      return MEDIA_ASSETS.fashionLight;
+    case 'Tech':
+      return MEDIA_ASSETS.studioHeadphones;
+    case 'Gadgets':
+    default:
+      return MEDIA_ASSETS.deskArchitect;
+  }
+}
+
+export function getDefaultPriceForCategory(category: ReelCategory, seed = 0): number {
+  switch (category) {
+    case 'Beauty':
+      return 38 + (seed % 3) * 12;
+    case 'Fashion':
+      return 98 + (seed % 3) * 24;
+    case 'Tech':
+      return 169 + (seed % 3) * 45;
+    case 'Gadgets':
+    default:
+      return 64 + (seed % 3) * 25;
+  }
+}
+
+export function cleanProductTitle(rawTitle: string): string {
+  return rawTitle
+    .replace(/#shorts?/gi, '')
+    .replace(/#viral\w*/gi, '')
+    .replace(/#unboxing\w*/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function parseFilenameToProductMeta(filePathOrName: string): {
+  productName: string;
+  caption: string;
+  category: ReelCategory;
+} {
+  const baseName =
+    filePathOrName
+      .split('/')
+      .pop()
+      ?.replace(/\.mp4(\?.*)?$/i, '') || 'Featured Product';
+
+  const cleaned = baseName
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const words = cleaned
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => {
+      if (/^[A-Z0-9]{2,}$/.test(word)) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    });
+
+  const productName = words.join(' ') || 'Featured Product';
+  const category = inferCategoryFromFilename(cleaned);
+  const caption = `Live look at ${productName} with verified Amazon, Best Buy, and Walmart pricing.`;
+
+  return { productName, caption, category };
+}
+
+export function buildAutoImportedReelPosts(): VideoPost[] {
+  const entries = Object.entries(LOCAL_MP4_MODULES);
+  if (entries.length === 0) return [];
+
+  return entries.map(([filePath, resolvedUrl], idx) => {
+    const { productName, caption, category } = parseFilenameToProductMeta(filePath);
+    const id = `local-reel-${idx + 1}`;
+    const prodId = `prod-${id}`;
+    const basePrice = getDefaultPriceForCategory(category, idx);
+    const posterUrl = getDefaultPosterForCategory(category);
+    const brand = productName.split(/\s+/)[0] || 'Featured';
+    const nowIso = new Date().toISOString();
+
+    const offers = generateStoreOffersForPrice(
+      productName,
+      basePrice,
+      prodId,
+      category,
+      'Amazon',
+      undefined,
+      96,
+      false
+    );
+
+    const alternatives = generateBudgetAlternatives(productName, basePrice, prodId, category);
+
+    return {
+      id,
+      title: productName,
+      caption,
+      category,
+      channelName: 'Comflu Reels',
+      creatorName: 'Comflu Reels',
+      creatorHandle: '@comflu',
+      creatorVerified: true,
+      videoUrl: resolvedUrl,
+      posterUrl,
+      duration: 24,
+      viewsCount: 24800 + idx * 9100,
+      likesCount: 1840 + idx * 420,
+      createdAt: 'Local MP4',
+      isAutoImportedReel: true,
+      trustScoreLabel: '9.6/10',
+      comments: [
+        {
+          id: `cmt-${id}-1`,
+          author: 'Alex Morgan',
+          handle: '@alexm',
+          text: `Compared ${productName} across Amazon, Best Buy, and Walmart — saved $${Math.round(
+            basePrice * 0.09
+          )}.`,
+          createdAt: 'Just now',
+          likes: 14 + idx,
+        },
+      ],
+      taggedProducts: [
+        {
+          id: prodId,
+          name: productName,
+          brand,
+          variant: `${category} · Verified Video`,
+          category,
+          description: caption,
+          imageUrl: posterUrl,
+          focalPoint: '50% 50%',
+          startTime: 0,
+          endTime: 24,
+          confidence: 96.5,
+          valueScore: 9.0,
+          trustRating: 96,
+          worthBreakdown: { quality: 9.1, value: 9.0, satisfaction: 9.2, trend: 8.9 },
+          priceHistory30d: [
+            Math.round(basePrice * 1.12),
+            Math.round(basePrice * 1.08),
+            Math.round(basePrice * 1.04),
+            basePrice,
+          ],
+          hotspot: { x: 26, y: 24, width: 48, height: 48 },
+          specs: ['Amazon', 'Best Buy', 'Walmart'],
+          priceUpdatedAt: nowIso,
+          offers,
+          alternatives,
+        },
+      ],
+    };
+  });
+}
 
 export function loadCreatorPublishedVideos(): CreatorPublishedVideo[] {
   try {
     const raw = localStorage.getItem(CREATOR_VIDEOS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item: CreatorPublishedVideo) => {
+      const hasYouTube = typeof item?.youtubeId === 'string' && item.youtubeId.length === 11;
+      const hasValidVideo =
+        typeof item?.videoUrl === 'string' &&
+        item.videoUrl.length > 0 &&
+        !item.videoUrl.startsWith('blob:');
+      return hasYouTube || hasValidVideo;
+    });
   } catch {
     return [];
   }
@@ -28,19 +229,29 @@ export function loadCreatorPublishedVideos(): CreatorPublishedVideo[] {
 
 export function saveCreatorPublishedVideos(items: CreatorPublishedVideo[]): void {
   try {
-    localStorage.setItem(CREATOR_VIDEOS_STORAGE_KEY, JSON.stringify(items));
+    const persistable = items.filter((item) => {
+      const hasYouTube = typeof item.youtubeId === 'string' && item.youtubeId.length === 11;
+      const hasValidVideo =
+        typeof item.videoUrl === 'string' &&
+        item.videoUrl.length > 0 &&
+        !item.videoUrl.startsWith('blob:');
+      return hasYouTube || hasValidVideo;
+    });
+    localStorage.setItem(CREATOR_VIDEOS_STORAGE_KEY, JSON.stringify(persistable));
   } catch {
-    // ignore storage quota issues
+    // Ignore storage quota issues
   }
 }
 
-export function verifiedItemToVideoPost(item: VerifiedVideoFeedItem, idx = 0): VideoPost {
+export function verifiedShortToVideoPost(item: VerifiedShortItem, idx = 0): VideoPost {
   const exactNum = parsePriceString(item.exactPrice);
   const similarNum = parsePriceString(item.similarPrice);
   const trustPct = parseTrustScoreOutOf10(item.trustScore);
   const brand = item.productTag.split(/\s+/)[0] || 'Featured';
   const prodId = `prod-${item.id}`;
   const nowIso = new Date().toISOString();
+  const resolvedPoster =
+    item.posterUrl || (item.youtubeId ? getYouTubeThumbnailUrl(item.youtubeId) : getDefaultPosterForCategory(item.category));
 
   const offers = generateStoreOffersForPrice(
     item.productTag,
@@ -61,22 +272,23 @@ export function verifiedItemToVideoPost(item: VerifiedVideoFeedItem, idx = 0): V
     similarNum
   );
 
-  const valueScore = Number((Math.min(9.8, Math.max(8.3, trustPct / 10.6))).toFixed(1));
+  const valueScore = Number(Math.min(9.8, Math.max(8.4, trustPct / 10.6)).toFixed(1));
 
   return {
     id: item.id,
     title: item.title,
-    caption: `${item.channelName} · ${item.productTag}`,
+    caption: item.caption,
     category: item.category,
     channelName: item.channelName,
     creatorName: item.channelName,
-    creatorHandle: `@${item.channelName.replace(/\s+/g, '')}`,
+    creatorHandle: `@${item.channelName.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}`,
     creatorVerified: true,
-    youtubeVideoId: item.youtubeVideoId,
-    posterUrl: buildYouTubeThumbnailUrl(item.youtubeVideoId),
-    duration: 45,
-    viewsCount: 145000 + idx * 38400,
-    likesCount: 9200 + idx * 1450,
+    youtubeId: item.youtubeId,
+    videoUrl: item.mp4Url,
+    posterUrl: resolvedPoster,
+    duration: 24,
+    viewsCount: 94000 + idx * 18500,
+    likesCount: 4400 + idx * 820,
     createdAt: `${idx + 1}h ago`,
     trustScoreLabel: item.trustScore,
     comments: [
@@ -86,7 +298,7 @@ export function verifiedItemToVideoPost(item: VerifiedVideoFeedItem, idx = 0): V
         handle: '@alexm',
         text: `Checked ${item.productTag} via Comflu — ${item.store} had it at ${item.exactPrice}.`,
         createdAt: '1h ago',
-        likes: 18 + idx * 3,
+        likes: 16 + idx * 2,
       },
     ],
     taggedProducts: [
@@ -96,30 +308,28 @@ export function verifiedItemToVideoPost(item: VerifiedVideoFeedItem, idx = 0): V
         brand,
         variant: `Featured on ${item.channelName}`,
         category: item.category,
-        description: `Verified match from ${item.channelName}'s review. Compare exact listings and lower-cost alternatives below.`,
-        imageUrl: buildYouTubeThumbnailUrl(item.youtubeVideoId),
+        description: item.caption,
+        imageUrl: resolvedPoster,
         focalPoint: '50% 50%',
         startTime: 0,
-        endTime: 45,
-        confidence: 96.8,
+        endTime: 24,
+        confidence: 96.4,
         valueScore,
         trustRating: trustPct,
         worthBreakdown: {
           quality: Number(Math.min(9.9, valueScore + 0.2).toFixed(1)),
-          value: Number(Math.max(8.0, valueScore - 0.1).toFixed(1)),
+          value: Number(Math.max(8.2, valueScore - 0.1).toFixed(1)),
           satisfaction: Number(Math.min(9.8, valueScore + 0.1).toFixed(1)),
           trend: 9.0,
         },
         priceHistory30d: [
           Math.round(exactNum * 1.12),
           Math.round(exactNum * 1.09),
-          Math.round(exactNum * 1.06),
-          Math.round(exactNum * 1.04),
-          Math.round(exactNum * 1.02),
+          Math.round(exactNum * 1.05),
           Math.round(exactNum),
         ],
         hotspot: { x: 26, y: 24, width: 48, height: 48 },
-        specs: [item.store, `${item.trustScore} Trust`, item.category],
+        specs: ['Amazon', 'Best Buy', 'Walmart'],
         priceUpdatedAt: nowIso,
         offers,
         alternatives,
@@ -128,10 +338,17 @@ export function verifiedItemToVideoPost(item: VerifiedVideoFeedItem, idx = 0): V
   };
 }
 
+export const fallbackItemToVideoPost = verifiedShortToVideoPost;
+
 export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
   const prodId = `prod-${item.id}`;
   const brand = item.productName.split(/\s+/)[0] || 'Creator Pick';
   const nowIso = item.createdAt || new Date().toISOString();
+  const posterUrl =
+    item.posterUrl ||
+    (item.youtubeId
+      ? getYouTubeThumbnailUrl(item.youtubeId)
+      : getDefaultPosterForCategory(item.category));
 
   const offers = generateStoreOffersForPrice(
     item.productName,
@@ -160,9 +377,10 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
     creatorName: item.channelName,
     creatorHandle: `@${item.channelName.replace(/\s+/g, '')}`,
     creatorVerified: true,
-    youtubeVideoId: item.youtubeVideoId,
-    posterUrl: buildYouTubeThumbnailUrl(item.youtubeVideoId),
-    duration: 45,
+    youtubeId: item.youtubeId,
+    videoUrl: item.videoUrl,
+    posterUrl,
+    duration: 24,
     viewsCount: item.viewsCount || 1,
     likesCount: 0,
     createdAt: 'Just now',
@@ -179,22 +397,22 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
         variant: `${item.matchType} · ${item.channelName}`,
         category: item.category,
         description: `Creator-tagged product (${item.matchType}) with live USD price comparison across stores.`,
-        imageUrl: buildYouTubeThumbnailUrl(item.youtubeVideoId),
+        imageUrl: posterUrl,
         focalPoint: '50% 50%',
         startTime: 0,
-        endTime: 45,
-        confidence: 97.2,
+        endTime: 24,
+        confidence: 97.0,
         valueScore: 9.0,
         trustRating: 95,
         worthBreakdown: { quality: 9.2, value: 8.9, satisfaction: 9.1, trend: 8.8 },
         priceHistory30d: [
           Math.round(item.price * 1.1),
-          Math.round(item.price * 1.07),
-          Math.round(item.price * 1.04),
+          Math.round(item.price * 1.06),
+          Math.round(item.price * 1.03),
           Math.round(item.price),
         ],
         hotspot: { x: 26, y: 24, width: 48, height: 48 },
-        specs: [item.store, item.matchType, item.category],
+        specs: ['Amazon', 'Best Buy', 'Walmart'],
         priceUpdatedAt: nowIso,
         offers,
         alternatives,
@@ -203,108 +421,138 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
   };
 }
 
-function inferCategoryFromSnippet(title: string): ReelCategory {
-  const lower = title.toLowerCase();
-  if (/beauty|skincare|serum|makeup|lipstick/.test(lower)) return 'Beauty';
-  if (/sneaker|fashion|shoe|jacket|watch|apparel/.test(lower)) return 'Fashion';
-  if (/gadget|amazon|kitchen|desk|pocket|tiny|breakfast/.test(lower)) return 'Gadgets';
-  return 'Tech';
+function normalizeRemoteCategory(raw: unknown, fallbackText: string): ReelCategory {
+  const s = String(raw || '').trim();
+  if (s === 'Tech' || s === 'Gadgets' || s === 'Beauty' || s === 'Fashion') return s;
+  return inferCategoryFromFilename(fallbackText);
 }
 
-function cleanProductTagFromVideoTitle(title: string): string {
-  return title
-    .replace(/\b(unboxing|review|hands on|first look|shorts|tested)\b/gi, '')
-    .replace(/[|!?]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 56) || 'Featured Tech Product';
+function normalizeRemoteStore(raw: unknown): StoreName {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('best')) return 'Best Buy';
+  if (s.includes('walmart')) return 'Walmart';
+  if (s.includes('sephora')) return 'Sephora';
+  if (s.includes('nike')) return 'Nike';
+  return 'Amazon';
+}
+
+export function getInitialLocalOrFallbackReels(): VideoPost[] {
+  const autoImported = buildAutoImportedReelPosts();
+  const verifiedShorts = VERIFIED_SHORTS_FEED.map((item, idx) =>
+    verifiedShortToVideoPost(item, idx)
+  );
+  return [...autoImported, ...verifiedShorts];
 }
 
 export interface SyncFeedResult {
   videos: VideoPost[];
-  source: 'youtube-api' | 'verified-fallback';
+  source: 'remote-r2' | 'verified-shorts';
   syncedCount: number;
 }
 
-/**
- * Automatically syncs recent product-review videos when VITE_YOUTUBE_API_KEY is configured,
- * and gracefully falls back with zero errors to VERIFIED_VIDEO_FEED + Creator Studio videos.
- */
 export async function syncDiscoveryFeed(options?: {
+  existingCreatorPosts?: VideoPost[];
   shuffleFallback?: boolean;
 }): Promise<SyncFeedResult> {
-  const creatorPosts = loadCreatorPublishedVideos().map(creatorItemToVideoPost);
-  const baseVerified = VERIFIED_VIDEO_FEED.map((item, idx) => verifiedItemToVideoPost(item, idx));
+  const creatorPosts =
+    options?.existingCreatorPosts ?? loadCreatorPublishedVideos().map(creatorItemToVideoPost);
 
-  const apiKey = String(
+  const autoImported = buildAutoImportedReelPosts();
+  const baseReels = VERIFIED_SHORTS_FEED.map((item, idx) =>
+    verifiedShortToVideoPost(item, idx)
+  );
+
+  const remoteFeedUrl = String(
     (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-      ?.VITE_YOUTUBE_API_KEY || ''
+      ?.VITE_REELS_FEED_URL || ''
   ).trim();
 
-  if (apiKey && apiKey.length > 10 && apiKey !== 'MY_YOUTUBE_API_KEY') {
+  if (remoteFeedUrl && /^https?:\/\//i.test(remoteFeedUrl)) {
     try {
-      const queries = [
-        'Unbox Therapy OR Mrwhosetheboss OR ShortCircuit tech gadgets review',
-      ];
-      const searchUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&order=date&maxResults=6&q=${encodeURIComponent(
-        queries[0]
-      )}&key=${encodeURIComponent(apiKey)}`;
-
-      const resp = await fetch(searchUrl);
+      const resp = await fetch(remoteFeedUrl, { headers: { Accept: 'application/json' } });
       if (resp.ok) {
         const json = await resp.json();
-        const items = Array.isArray(json?.items) ? json.items : [];
-        const existingIds = new Set([
-          ...creatorPosts.map((v) => v.youtubeVideoId),
-          ...baseVerified.map((v) => v.youtubeVideoId),
-        ]);
+        const rawList = Array.isArray(json)
+          ? json
+          : Array.isArray(json?.items)
+          ? json.items
+          : Array.isArray(json?.reels)
+          ? json.reels
+          : [];
 
-        const fetchedPosts: VideoPost[] = items
-          .filter((it: any) => it?.id?.videoId && !existingIds.has(it.id.videoId))
-          .map((it: any, idx: number): VideoPost => {
-            const videoId = String(it.id.videoId);
-            const rawTitle = String(it.snippet?.title || 'Tech Gadget Review');
-            const channelName = String(it.snippet?.channelTitle || 'Tech Creator');
-            const category = inferCategoryFromSnippet(rawTitle);
-            const productTag = cleanProductTagFromVideoTitle(rawTitle);
+        const remotePosts: VideoPost[] = rawList
+          .filter(
+            (entry: any) =>
+              typeof entry?.youtubeId === 'string' ||
+              typeof (entry?.videoUrl || entry?.url) === 'string'
+          )
+          .map((entry: any, idx: number): VideoPost => {
+            const videoUrl = String(entry.videoUrl || entry.url || '').trim();
+            const parsedFromUrl = parseFilenameToProductMeta(videoUrl || entry.title || 'Featured');
+            const productName = String(
+              entry.productName || entry.productTag || parsedFromUrl.productName
+            );
+            const title = String(entry.title || productName);
+            const caption = String(entry.caption || parsedFromUrl.caption);
+            const category = normalizeRemoteCategory(entry.category, `${title} ${productName}`);
+            const price =
+              Number(entry.price) > 0
+                ? Number(entry.price)
+                : getDefaultPriceForCategory(category, idx);
+            const store = normalizeRemoteStore(entry.store);
+            const id = String(entry.id || `remote-reel-${idx + 1}`);
+            const youtubeId =
+              typeof entry.youtubeId === 'string' && entry.youtubeId.length === 11
+                ? entry.youtubeId
+                : undefined;
+            const posterUrl =
+              typeof entry.posterUrl === 'string' && entry.posterUrl.trim()
+                ? entry.posterUrl.trim()
+                : youtubeId
+                ? getYouTubeThumbnailUrl(youtubeId)
+                : getDefaultPosterForCategory(category);
 
-            const synthetic: VerifiedVideoFeedItem = {
-              id: `yt-api-${videoId}`,
-              youtubeVideoId: videoId,
-              channelName,
-              title: rawTitle,
-              category,
-              productTag,
-              exactPrice: '$99',
-              similarPrice: '$59',
-              store: 'Amazon',
-              trustScore: '9.5/10',
-            };
-
-            const post = verifiedItemToVideoPost(synthetic, idx);
-            return { ...post, isSyncedFromYouTube: true, createdAt: 'Synced just now' };
+            return verifiedShortToVideoPost(
+              {
+                id,
+                youtubeId,
+                mp4Url: videoUrl || undefined,
+                posterUrl,
+                channelName: String(entry.channelName || 'Comflu Feed'),
+                title,
+                caption,
+                category,
+                productTag: productName,
+                exactPrice: `$${Math.round(price)}`,
+                similarPrice: `$${Math.max(12, Math.round(price * 0.6))}`,
+                store,
+                trustScore: String(entry.trustScore || '9.6/10'),
+              },
+              idx
+            );
           });
 
-        if (fetchedPosts.length > 0) {
+        if (remotePosts.length > 0) {
           return {
-            videos: [...creatorPosts, ...fetchedPosts, ...baseVerified],
-            source: 'youtube-api',
-            syncedCount: fetchedPosts.length,
+            videos: [...creatorPosts, ...remotePosts, ...autoImported, ...baseReels],
+            source: 'remote-r2',
+            syncedCount: remotePosts.length,
           };
         }
       }
     } catch {
-      // Fall back gracefully without throwing
+      // Fall back gracefully without interrupting playback
     }
   }
 
-  const orderedVerified = options?.shuffleFallback
-    ? [...baseVerified.slice(1), baseVerified[0]]
-    : baseVerified;
+  const orderedBase =
+    options?.shuffleFallback && baseReels.length > 1
+      ? [...baseReels.slice(1), baseReels[0]]
+      : baseReels;
 
   return {
-    videos: [...creatorPosts, ...orderedVerified],
-    source: 'verified-fallback',
-    syncedCount: orderedVerified.length + creatorPosts.length,
+    videos: [...creatorPosts, ...autoImported, ...orderedBase],
+    source: 'verified-shorts',
+    syncedCount: orderedBase.length + autoImported.length + creatorPosts.length,
   };
 }

@@ -20,7 +20,6 @@ import {
   Globe,
   Link2,
   ScanLine,
-  Tv,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import {
@@ -38,13 +37,7 @@ import {
   compressVideoFrameToDataUrl,
   scanProductFromImage,
 } from '../../utils/visualScanner';
-import {
-  buildYouTubeEmbedUrl,
-  buildYouTubeThumbnailUrl,
-  describeLinkSource,
-  extractYouTubeVideoId,
-  isLikelyUrl,
-} from '../../utils/youtube';
+import { describeLinkSource, isLikelyUrl } from '../../utils/linkHelper';
 import { CameraScanResult } from '../../types/commerce';
 import { PriceHistorySparkline } from './PriceHistorySparkline';
 import { ProductMatchCard } from './ProductMatchCard';
@@ -67,12 +60,6 @@ type PendingPreview =
       type: 'image';
       imageDataUrl: string;
       sourceLabel: string;
-      hint: string;
-    }
-  | {
-      type: 'youtube';
-      url: string;
-      videoId: string;
       hint: string;
     }
   | {
@@ -105,7 +92,14 @@ function extractReadableSlugFromUrl(rawUrl: string): string {
 }
 
 export const CameraScannerView: React.FC = () => {
-  const { state, setCameraResult, addCustomItemToBag, isInBag, pushToast } = useComflu();
+  const {
+    state,
+    setCameraResult,
+    clearPendingFrameScan,
+    addCustomItemToBag,
+    isInBag,
+    pushToast,
+  } = useComflu();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -128,9 +122,8 @@ export const CameraScannerView: React.FC = () => {
   // Tap-to-focus reticle position
   const [focusPoint, setFocusPoint] = useState<FocusPoint>({ x: 50, y: 44, pulseKey: 0 });
 
-  // Pre-scan live preview state (image / YouTube Shorts / pasted URL)
+  // Pre-scan live preview state (image / pasted URL)
   const [pendingPreview, setPendingPreview] = useState<PendingPreview | null>(null);
-  const [youtubePreviewFailed, setYoutubePreviewFailed] = useState(false);
   const [linkInput, setLinkInput] = useState('');
 
   // Scan execution state
@@ -361,20 +354,34 @@ export const CameraScannerView: React.FC = () => {
     }
   };
 
+  // Auto-scan live video frame or YouTube Shorts product triggered from Reels
+  useEffect(() => {
+    const pending = state.pendingFrameScan;
+    if (!pending) return;
+
+    clearPendingFrameScan();
+
+    if (pending.imageDataUrl) {
+      setPendingPreview({
+        type: 'image',
+        imageDataUrl: pending.imageDataUrl,
+        sourceLabel: 'Captured Reel Frame',
+        hint: pending.hint || '',
+      });
+      void identifyImageBase64(pending.imageDataUrl, pending.hint);
+      return;
+    }
+
+    if (pending.queryHint) {
+      setPreviewSnapshot(pending.snapshotUrl || null);
+      void handleSearchByQuery(pending.queryHint, pending.snapshotUrl || '', 'grounded');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.pendingFrameScan]);
+
   const handleLinkInputChange = (value: string) => {
     setLinkInput(value);
     setScanError(null);
-
-    const ytId = extractYouTubeVideoId(value);
-    if (ytId) {
-      setYoutubePreviewFailed(false);
-      setPendingPreview({
-        type: 'youtube',
-        url: value.trim(),
-        videoId: ytId,
-        hint: '',
-      });
-    }
   };
 
   const handlePrepareLinkPreview = (e: React.FormEvent) => {
@@ -382,18 +389,6 @@ export const CameraScannerView: React.FC = () => {
     const cleaned = linkInput.trim();
     if (!cleaned) return;
     setScanError(null);
-
-    const ytId = extractYouTubeVideoId(cleaned);
-    if (ytId) {
-      setYoutubePreviewFailed(false);
-      setPendingPreview({
-        type: 'youtube',
-        url: cleaned,
-        videoId: ytId,
-        hint: '',
-      });
-      return;
-    }
 
     if (isLikelyUrl(cleaned)) {
       const meta = describeLinkSource(cleaned);
@@ -417,20 +412,6 @@ export const CameraScannerView: React.FC = () => {
 
     if (pendingPreview.type === 'image') {
       await identifyImageBase64(pendingPreview.imageDataUrl, pendingPreview.hint);
-      return;
-    }
-
-    if (pendingPreview.type === 'youtube') {
-      const queryToRun = pendingPreview.hint.trim();
-      if (!queryToRun) {
-        setScanError('Enter the product name or model shown in this video to compare live prices.');
-        return;
-      }
-      await handleSearchByQuery(
-        queryToRun,
-        buildYouTubeThumbnailUrl(pendingPreview.videoId),
-        'manual'
-      );
       return;
     }
 
@@ -579,7 +560,6 @@ export const CameraScannerView: React.FC = () => {
   const handleResetScan = () => {
     setCameraResult(null);
     setPendingPreview(null);
-    setYoutubePreviewFailed(false);
     setPreviewSnapshot(null);
     setScanError(null);
     setVerifiedByUser(false);
@@ -886,11 +866,7 @@ export const CameraScannerView: React.FC = () => {
                       Ready to Scan · Live Preview
                     </p>
                     <p className="truncate text-xs font-bold text-slate-950">
-                      {pendingPreview.type === 'image'
-                        ? pendingPreview.sourceLabel
-                        : pendingPreview.type === 'youtube'
-                        ? 'YouTube Shorts / Video Preview'
-                        : pendingPreview.sourceLabel}
+                      {pendingPreview.sourceLabel}
                     </p>
                   </div>
                   <button
@@ -911,37 +887,8 @@ export const CameraScannerView: React.FC = () => {
                         src={pendingPreview.imageDataUrl}
                         alt="Captured preview"
                         referrerPolicy="no-referrer"
-                        className="h-full w-full object-contain bg-slate-50"
+                        className="h-full w-full bg-slate-50 object-contain"
                       />
-                    </div>
-                  )}
-
-                  {pendingPreview.type === 'youtube' && (
-                    <div className="relative aspect-video w-full bg-slate-950">
-                      {!youtubePreviewFailed ? (
-                        <iframe
-                          src={buildYouTubeEmbedUrl(pendingPreview.videoId)}
-                          title="YouTube video preview"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                          allowFullScreen
-                          referrerPolicy="strict-origin-when-cross-origin"
-                          onError={() => setYoutubePreviewFailed(true)}
-                          className="h-full w-full border-0"
-                        />
-                      ) : (
-                        <div className="relative flex h-full w-full items-center justify-center">
-                          <img
-                            src={buildYouTubeThumbnailUrl(pendingPreview.videoId)}
-                            alt="YouTube thumbnail preview"
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover"
-                          />
-                          <span className="absolute inline-flex items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-900 shadow">
-                            <Tv className="h-3.5 w-3.5 text-blue-600" />
-                            Video Preview Loaded
-                          </span>
-                        </div>
-                      )}
                     </div>
                   )}
 

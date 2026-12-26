@@ -104,11 +104,14 @@ export interface VideoComment {
   likedByMe?: boolean;
 }
 
-export interface VerifiedVideoFeedItem {
+export interface VerifiedShortItem {
   id: string;
-  youtubeVideoId: string;
+  youtubeId?: string;
+  mp4Url?: string;
+  posterUrl: string;
   channelName: string;
   title: string;
+  caption: string;
   category: ReelCategory;
   productTag: string;
   exactPrice: string;
@@ -117,9 +120,13 @@ export interface VerifiedVideoFeedItem {
   trustScore: string;
 }
 
+export type FallbackReelItem = VerifiedShortItem;
+
 export interface CreatorPublishedVideo {
   id: string;
-  youtubeVideoId: string;
+  youtubeId?: string;
+  videoUrl?: string;
+  posterUrl?: string;
   title: string;
   channelName: string;
   category: ReelCategory;
@@ -135,6 +142,14 @@ export interface CreatorPublishedVideo {
   clicksCount: number;
 }
 
+export interface PendingFrameScan {
+  id: number;
+  imageDataUrl?: string;
+  queryHint?: string;
+  snapshotUrl?: string;
+  hint?: string;
+}
+
 export interface VideoPost {
   id: string;
   title: string;
@@ -144,7 +159,7 @@ export interface VideoPost {
   creatorName: string;
   creatorHandle: string;
   creatorVerified: boolean;
-  youtubeVideoId?: string;
+  youtubeId?: string;
   videoUrl?: string;
   posterUrl: string;
   duration: number;
@@ -154,7 +169,8 @@ export interface VideoPost {
   taggedProducts: TaggedProduct[];
   createdAt: string;
   isUserCreated?: boolean;
-  isSyncedFromYouTube?: boolean;
+  isAutoImportedReel?: boolean;
+  isSyncedFromRemote?: boolean;
   trustScoreLabel?: string;
   matchType?: 'Exact Match' | 'Similar Match';
   isAffiliateSponsored?: boolean;

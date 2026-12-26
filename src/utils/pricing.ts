@@ -185,14 +185,13 @@ export function buildComparisonUrls(productName: string): {
 export function getRetailersForCategory(category: ReelCategory): StoreName[] {
   switch (category) {
     case 'Beauty':
-      return ['Sephora', 'Amazon', 'Target', 'Walmart'];
+      return ['Amazon', 'Walmart', 'Best Buy', 'Sephora'];
     case 'Fashion':
-      return ['Nike', 'Amazon', 'eBay', 'Target'];
+      return ['Amazon', 'Walmart', 'Best Buy', 'Nike'];
     case 'Gadgets':
-      return ['Amazon', 'Best Buy', 'Target', 'eBay'];
     case 'Tech':
     default:
-      return ['Amazon', 'Best Buy', 'Walmart', 'eBay'];
+      return ['Amazon', 'Best Buy', 'Walmart'];
   }
 }
 
@@ -207,25 +206,25 @@ export function generateStoreOffersForPrice(
   isAffiliateSponsored = false
 ): StoreOffer[] {
   const safeBase = Math.max(8, Math.round(basePriceUSD));
+  const coreStores: StoreName[] = ['Amazon', 'Best Buy', 'Walmart'];
   const defaultStores = getRetailersForCategory(category);
   const stores: StoreName[] = primaryStore
-    ? [primaryStore, ...defaultStores.filter((s) => s !== primaryStore)].slice(0, 4)
-    : defaultStores;
+    ? [primaryStore, ...coreStores.filter((s) => s !== primaryStore)].slice(0, 3)
+    : defaultStores.slice(0, 3);
 
-  const multipliers = [1.0, 1.05, 1.09, 1.13];
+  const multipliers = [1.0, 1.05, 1.09];
   const deliveries = [
     { days: 1, label: 'Prime / 1-2 Day Delivery', shipping: 0 },
     { days: 2, label: 'Free 2-Day Shipping', shipping: 0 },
     { days: 3, label: '2-4 Business Days', shipping: 0 },
-    { days: 4, label: '3-5 Business Days', shipping: 5 },
   ];
 
   return stores.map((store, idx) => {
-    const stockCount = idx === 2 ? 4 : 9 + ((idx * 5) % 12);
+    const stockCount = idx === 2 ? 4 : 11 + ((idx * 5) % 10);
     const trust =
       idx === 0 && typeof primaryTrustScore === 'number'
         ? primaryTrustScore
-        : Math.max(86, 97 - idx * 2);
+        : Math.max(91, 97 - idx * 2);
     return {
       id: `${seedId}-${store.toLowerCase().replace(/\s+/g, '')}`,
       store,
@@ -236,7 +235,7 @@ export function generateStoreOffersForPrice(
       inStock: true,
       stockCount,
       stockStatus: stockCount <= 5 ? 'Low Stock' : 'In Stock',
-      sellerName: `${store} Official`,
+      sellerName: `${store} Verified`,
       sellerTrustScore: trust,
       rating: Number((4.9 - idx * 0.1).toFixed(1)),
       reviewCount: 420 + idx * 195,

@@ -1,33 +1,20 @@
-const YOUTUBE_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
-
-/**
- * Extracts a validated 11-character YouTube video ID from any standard,
- * Shorts, mobile, or youtu.be URL. Returns null for non-YouTube or invalid URLs.
- */
 export function extractYouTubeVideoId(rawInput: string): string | null {
-  const trimmed = rawInput.trim();
-  if (!trimmed) return null;
+  const input = rawInput.trim();
+  if (!input) return null;
 
-  if (YOUTUBE_ID_REGEX.test(trimmed)) {
-    return trimmed;
+  // Bare 11-char YouTube ID
+  if (/^[a-zA-Z0-9_-]{11}$/.test(input)) {
+    return input;
   }
 
-  let candidateUrl = trimmed;
-  if (!/^https?:\/\//i.test(candidateUrl)) {
-    if (/^(www\.|m\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(candidateUrl)) {
-      candidateUrl = `https://${candidateUrl}`;
-    } else {
-      return null;
-    }
-  }
-
+  const normalized = /^https?:\/\//i.test(input) ? input : `https://${input}`;
   try {
-    const parsed = new URL(candidateUrl);
+    const parsed = new URL(normalized);
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
 
     if (host === 'youtu.be') {
-      const seg = parsed.pathname.split('/').filter(Boolean)[0] || '';
-      return YOUTUBE_ID_REGEX.test(seg) ? seg : null;
+      const seg = parsed.pathname.split('/').filter(Boolean)[0];
+      return seg && /^[a-zA-Z0-9_-]{11}$/.test(seg) ? seg : null;
     }
 
     if (
@@ -37,100 +24,81 @@ export function extractYouTubeVideoId(rawInput: string): string | null {
       host === 'youtube-nocookie.com'
     ) {
       const vParam = parsed.searchParams.get('v');
-      if (vParam && YOUTUBE_ID_REGEX.test(vParam)) {
+      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
         return vParam;
       }
 
       const parts = parsed.pathname.split('/').filter(Boolean);
-      if (
-        parts.length >= 2 &&
-        (parts[0] === 'shorts' || parts[0] === 'embed' || parts[0] === 'live')
-      ) {
-        const idPart = parts[1];
-        return YOUTUBE_ID_REGEX.test(idPart) ? idPart : null;
+      const prefixIdx = parts.findIndex((p) =>
+        ['shorts', 'embed', 'live', 'v'].includes(p.toLowerCase())
+      );
+      if (prefixIdx !== -1 && parts[prefixIdx + 1]) {
+        const candidate = parts[prefixIdx + 1];
+        return /^[a-zA-Z0-9_-]{11}$/.test(candidate) ? candidate : null;
       }
     }
   } catch {
-    return null;
+    // Regex fallback for partial URLs
+    const match = input.match(
+      /(?:youtube\.com\/(?:shorts|watch\?.*v=|embed|live)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
+    );
+    if (match?.[1]) return match[1];
   }
 
   return null;
 }
 
-export function buildYouTubeEmbedUrl(
-  videoId: string,
-  options?: {
-    autoplay?: boolean;
-    mute?: boolean;
-    loop?: boolean;
-    enableJsApi?: boolean;
-  }
-): string {
-  const encodedId = encodeURIComponent(videoId);
-  const params = new URLSearchParams();
-  if (options?.autoplay) params.set('autoplay', '1');
-  if (options?.mute) params.set('mute', '1');
-  params.set('playsinline', '1');
-  params.set('rel', '0');
-  params.set('modestbranding', '1');
-  if (options?.enableJsApi) {
-    params.set('enablejsapi', '1');
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      params.set('origin', window.location.origin);
-    }
-  }
-  if (options?.loop) {
-    params.set('loop', '1');
-    params.set('playlist', videoId);
-  }
-  return `https://www.youtube.com/embed/${encodedId}?${params.toString()}`;
+export function isDirectMp4Url(rawInput: string): boolean {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('blob:')) return true;
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  return /\.(mp4|mov|webm|m4v)(\?.*)?$/i.test(trimmed);
 }
 
-export function buildYouTubeThumbnailUrl(videoId: string): string {
+export function buildMaskedYouTubeEmbedUrl(videoId: string): string {
+  return `https://www.youtube.com/embed/${encodeURIComponent(
+    videoId
+  )}?autoplay=1&mute=1&loop=1&playlist=${encodeURIComponent(
+    videoId
+  )}&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&fs=0&disablekb=1&enablejsapi=1`;
+}
+
+export function getYouTubeThumbnailUrl(videoId: string): string {
   return `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
 }
 
-export function isLikelyUrl(input: string): boolean {
-  const trimmed = input.trim();
-  if (!trimmed) return false;
-  if (/^https?:\/\//i.test(trimmed)) return true;
-  return /^(www\.|m\.)?[a-z0-9-]+\.(com|app|co|io|net|org|be)\//i.test(trimmed);
+export interface YouTubeOEmbedMeta {
+  title: string;
+  authorName: string;
+  thumbnailUrl?: string;
 }
 
-export function describeLinkSource(rawUrl: string): {
-  label: string;
-  hostname: string;
-  isImageUrl: boolean;
-} {
-  const normalized = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`;
+export async function fetchYouTubeOEmbedMeta(
+  videoId: string,
+  timeoutMs = 1800
+): Promise<YouTubeOEmbedMeta | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const parsed = new URL(normalized);
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
-    const lowerPath = parsed.pathname.toLowerCase();
-    const isImageUrl = /\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(lowerPath);
-
-    if (host.includes('youtube.com') || host === 'youtu.be') {
-      return {
-        label: parsed.pathname.includes('/shorts/') ? 'YouTube Shorts' : 'YouTube Video',
-        hostname: host,
-        isImageUrl: false,
-      };
-    }
-    if (host.includes('instagram.com')) {
-      return { label: 'Instagram Reel / Post', hostname: host, isImageUrl };
-    }
-    if (host.includes('tiktok.com')) {
-      return { label: 'TikTok Video', hostname: host, isImageUrl };
-    }
-    if (host.includes('amazon.')) {
-      return { label: 'Amazon Listing', hostname: host, isImageUrl };
-    }
+    const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+    const resp = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`,
+      { signal: controller.signal }
+    );
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const title = String(json?.title || '').trim();
+    const authorName = String(json?.author_name || '').trim();
+    if (!title) return null;
     return {
-      label: isImageUrl ? 'Image Link' : 'Product Link',
-      hostname: host,
-      isImageUrl,
+      title,
+      authorName: authorName || 'Creator Spotlight',
+      thumbnailUrl: typeof json?.thumbnail_url === 'string' ? json.thumbnail_url : undefined,
     };
   } catch {
-    return { label: 'External Link', hostname: rawUrl.trim(), isImageUrl: false };
+    return null;
+  } finally {
+    window.clearTimeout(timer);
   }
 }
