@@ -1,120 +1,88 @@
 import React from 'react';
-import { ScanLine } from 'lucide-react';
+import { Globe, RefreshCw, ScanLine } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { CategoryFilter } from '../../types/commerce';
+
+const MOBILE_CATEGORIES: Array<{ id: CategoryFilter; label: string }> = [
+  { id: 'All', label: 'Tümü' },
+  { id: 'Tech', label: 'Teknoloji' },
+  { id: 'Fashion', label: 'Moda' },
+  { id: 'Gadgets', label: 'Ev' },
+  { id: 'Beauty', label: 'Güzellik' },
+];
 
 export const TopHeader: React.FC = () => {
-  const { state, bagCount, setActiveTab, setAboutModalOpen, openWaitlistModal } = useComflu();
+  const {
+    state,
+    isSyncingFeed,
+    syncFeed,
+    setRegion,
+    setActiveCategory,
+    setActiveTab,
+  } = useComflu();
+
+  const isTR = state.region === 'TR';
 
   return (
-    <header className="relative z-30 shrink-0 border-b border-slate-100 bg-white">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-        {/* Left: Brand Identity */}
+    <header className="relative z-30 shrink-0 border-b border-white/[0.08] bg-[#070709]/90 pt-[env(safe-area-inset-top)] md:hidden">
+      <div className="flex h-12 items-center justify-between px-4">
         <button
           type="button"
           onClick={() => setActiveTab('reels')}
-          className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-85 active:scale-[0.98]"
+          className="flex items-center gap-2 text-left transition-transform ease-comflu active:scale-[0.96]"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-950 text-white shadow-sm">
-            <ScanLine className="h-4 w-4" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-xl border border-white/15 bg-[#111216] text-[#3B82F6]">
+            <ScanLine className="h-3.5 w-3.5" />
           </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-[var(--font-display)] text-base font-bold tracking-tight text-slate-950">
-              Comflu
-            </span>
-            <span className="hidden text-[11px] font-medium text-slate-400 lg:inline">
-              Find What You See
-            </span>
-          </div>
+          <span className="font-display text-base font-bold tracking-[-0.03em] text-white">
+            Comflu
+          </span>
         </button>
 
-        {/* Center: Primary Navigation (Desktop) */}
-        <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setActiveTab('reels')}
-            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all ${
-              state.activeTab === 'reels'
-                ? 'bg-slate-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
-            }`}
+            onClick={() => setRegion(isTR ? 'GLOBAL' : 'TR')}
+            className="inline-flex h-8 items-center gap-1 rounded-full border border-white/[0.1] bg-[#111216] px-2.5 text-[11px] font-semibold text-white/90 transition-colors active:scale-[0.96]"
           >
-            Feed
+            <Globe className="h-3 w-3 text-[#3B82F6]" />
+            <span>{isTR ? 'TR ₺' : 'USD $'}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('camera')}
-            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all ${
-              state.activeTab === 'camera'
-                ? 'bg-slate-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
-            }`}
-          >
-            Scan
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('post')}
-            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all ${
-              state.activeTab === 'post'
-                ? 'bg-slate-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
-            }`}
-          >
-            Creator Studio
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('bag')}
-            className={`flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all ${
-              state.activeTab === 'bag'
-                ? 'bg-slate-950 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
-            }`}
-          >
-            <span>Saved Bag</span>
-            {bagCount > 0 && (
-              <span
-                className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                  state.activeTab === 'bag'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-100 text-slate-800'
-                }`}
-              >
-                {bagCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setAboutModalOpen(true)}
-            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all ${
-              state.aboutModalOpen
-                ? 'bg-slate-100 text-slate-950'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
-            }`}
-          >
-            About
-          </button>
-        </nav>
 
-        {/* Right: Single Primary Action (+ Mobile About button) */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
-            onClick={() => setAboutModalOpen(true)}
-            className="flex min-h-[44px] items-center rounded-xl px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 md:hidden"
+            onClick={() => void syncFeed()}
+            disabled={isSyncingFeed}
+            aria-label="Akışı Yenile"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.1] bg-[#111216] text-[#9CA3AF] transition-colors hover:text-white active:scale-[0.96] disabled:opacity-50"
           >
-            About
-          </button>
-          <button
-            type="button"
-            onClick={() => openWaitlistModal('Early Access Waitlist')}
-            className="flex min-h-[44px] items-center rounded-xl bg-slate-950 px-3.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-slate-800 active:scale-95 sm:min-h-[40px] sm:px-4 sm:text-[13px]"
-          >
-            Join Waitlist
+            <RefreshCw className={`h-3.5 w-3.5 ${isSyncingFeed ? 'animate-spin text-[#3B82F6]' : ''}`} />
           </button>
         </div>
       </div>
+
+      {/* Slim Category Strip for Mobile */}
+      {state.activeTab === 'reels' && (
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3 pb-2">
+          {MOBILE_CATEGORIES.map((cat) => {
+            const active = state.activeCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setActiveCategory(cat.id)}
+                className={`shrink-0 touch-manipulation rounded-full px-3 py-1 text-[11px] font-semibold transition-all duration-200 ease-comflu active:scale-[0.96] ${
+                  active
+                    ? 'bg-white text-[#070709]'
+                    : 'border border-white/[0.08] bg-[#111216] text-[#9CA3AF] hover:text-white'
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </header>
   );
 };

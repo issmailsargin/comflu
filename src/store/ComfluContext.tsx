@@ -12,8 +12,10 @@ import {
   BottomTab,
   CameraScanResult,
   CategoryFilter,
+  ComfluUserProfile,
   CreatorPublishedVideo,
   PendingFrameScan,
+  ProductRegion,
   ReelCategory,
   SortOption,
   StoreName,
@@ -31,9 +33,13 @@ import {
   syncDiscoveryFeed,
 } from '../services/videoFeedService';
 import { getBestOffer, getSellerTrustScore, getStockStatus } from '../utils/pricing';
+import { detectUserRegion, saveRegionPreference } from '../utils/regionPricing';
 import { matchProductAtPoint, matchProductAtTimestamp } from '../utils/visualMatcher';
 
 const STORAGE_KEY = 'comflu_global_en_v8';
+const WELCOME_SEEN_KEY = 'comflu_welcome_seen_v2';
+const HOWTO_SEEN_KEY = 'comflu_howto_seen_v2';
+const USER_PROFILE_KEY = 'comflu_user_profile_v1';
 
 export interface ActiveScanLock {
   videoId: string;
@@ -103,10 +109,20 @@ interface ComfluState {
   cameraResult: CameraScanResult | null;
   pendingFrameScan: PendingFrameScan | null;
   toasts: ToastMessage[];
+  region: ProductRegion;
+  welcomeOpen: boolean;
+  howToUseOpen: boolean;
+  profileOpen: boolean;
+  userProfile: ComfluUserProfile;
 }
 
 type Action =
   | { type: 'SET_CATEGORY'; category: CategoryFilter }
+  | { type: 'SET_REGION'; region: ProductRegion }
+  | { type: 'SET_WELCOME_OPEN'; open: boolean }
+  | { type: 'SET_HOWTO_OPEN'; open: boolean }
+  | { type: 'SET_PROFILE_OPEN'; open: boolean }
+  | { type: 'SET_USER_PROFILE'; profile: ComfluUserProfile }
   | { type: 'SET_ACTIVE_VIDEO'; videoId: string }
   | { type: 'SET_CURRENT_TIME'; time: number }
   | { type: 'SELECT_PRODUCT'; productId: string; lock?: ActiveScanLock | null }
@@ -194,6 +210,21 @@ function getInitialState(): ComfluState {
 
   const firstVideo = mergedVideos[0];
 
+  let welcomeSeen = false;
+  let storedProfile: ComfluUserProfile = { name: 'Misafir', provider: 'guest' };
+  try {
+    welcomeSeen = localStorage.getItem(WELCOME_SEEN_KEY) === 'true';
+    const rawProfile = localStorage.getItem(USER_PROFILE_KEY);
+    if (rawProfile) {
+      const parsed = JSON.parse(rawProfile);
+      if (parsed && typeof parsed.name === 'string') {
+        storedProfile = parsed;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
   return {
     videos: mergedVideos,
     creatorVideos,
@@ -220,6 +251,11 @@ function getInitialState(): ComfluState {
     cameraResult: null,
     pendingFrameScan: null,
     toasts: [],
+    region: detectUserRegion(),
+    welcomeOpen: !welcomeSeen,
+    howToUseOpen: false,
+    profileOpen: false,
+    userProfile: storedProfile,
   };
 }
 
@@ -234,6 +270,16 @@ function filterVideosByCategory(videos: VideoPost[], category: CategoryFilter): 
 
 function reducer(state: ComfluState, action: Action): ComfluState {
   switch (action.type) {
+    case 'SET_REGION':
+      return { ...state, region: action.region };
+    case 'SET_WELCOME_OPEN':
+      return { ...state, welcomeOpen: action.open };
+    case 'SET_HOWTO_OPEN':
+      return { ...state, howToUseOpen: action.open };
+    case 'SET_PROFILE_OPEN':
+      return { ...state, profileOpen: action.open };
+    case 'SET_USER_PROFILE':
+      return { ...state, userProfile: action.profile };
     case 'SET_CATEGORY': {
       const nextList = filterVideosByCategory(state.videos, action.category);
       const firstMatch = nextList[0];
@@ -506,6 +552,12 @@ interface ComfluContextValue {
   isSyncingFeed: boolean;
   creatorMetrics: CreatorMetrics;
   syncFeed: (silent?: boolean) => Promise<void>;
+  setRegion: (region: ProductRegion) => void;
+  setWelcomeOpen: (open: boolean) => void;
+  completeWelcome: (profile?: ComfluUserProfile, triggerHowTo?: boolean) => void;
+  setHowToUseOpen: (open: boolean) => void;
+  dismissHowToUse: () => void;
+  setProfileOpen: (open: boolean) => void;
   setActiveCategory: (category: CategoryFilter) => void;
   setActiveVideo: (videoId: string) => void;
   setCurrentTime: (time: number) => void;
@@ -659,15 +711,9 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushToast, state.creatorVideos]
   );
 
-  // Silent auto-sync on mount if VITE_REELS_FEED_URL remote manifest is configured
+  // Silent auto-sync on mount so published automation reels (/api/reels) & remote feeds load automatically
   useEffect(() => {
-    const remoteFeedUrl = String(
-      (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-        ?.VITE_REELS_FEED_URL || ''
-    ).trim();
-    if (remoteFeedUrl && /^https?:\/\//i.test(remoteFeedUrl)) {
-      void syncFeed(true);
-    }
+    void syncFeed(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -936,6 +982,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         focalPoint: product.focalPoint,
         store: chosenOffer.store,
         price: chosenOffer.price,
+        currency: chosenOffer.currency || (state.region === 'TR' ? 'TRY' : 'USD'),
         shippingCost: chosenOffer.shippingCost,
         deliveryEstimate: chosenOffer.deliveryEstimate,
         stockStatus: getStockStatus(chosenOffer),
@@ -948,7 +995,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       dispatch({ type: 'ADD_TO_BAG', item: bagItem });
       pushToast('Added to Saved Bag', `${product.name} · ${chosenOffer.store}`, 'brand');
     },
-    [pushToast]
+    [pushToast, state.region]
   );
 
   const addCustomItemToBag = useCallback(
@@ -1063,6 +1110,47 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isSyncingFeed: state.isSyncingFeed,
     creatorMetrics,
     syncFeed,
+    setRegion: (region) => {
+      saveRegionPreference(region);
+      dispatch({ type: 'SET_REGION', region });
+    },
+    setWelcomeOpen: (open) => dispatch({ type: 'SET_WELCOME_OPEN', open }),
+    completeWelcome: (profile, triggerHowTo = true) => {
+      const nextProfile: ComfluUserProfile = profile ?? { name: 'Misafir', provider: 'guest' };
+      try {
+        localStorage.setItem(WELCOME_SEEN_KEY, 'true');
+        localStorage.setItem('comflu_legal_accepted', 'true');
+        localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(nextProfile));
+      } catch {
+        // ignore storage errors
+      }
+      dispatch({ type: 'SET_USER_PROFILE', profile: nextProfile });
+      dispatch({ type: 'SET_WELCOME_OPEN', open: false });
+
+      if (triggerHowTo) {
+        let howToSeen = false;
+        try {
+          howToSeen = localStorage.getItem(HOWTO_SEEN_KEY) === 'true';
+        } catch {
+          howToSeen = false;
+        }
+        if (!howToSeen) {
+          window.setTimeout(() => {
+            dispatch({ type: 'SET_HOWTO_OPEN', open: true });
+          }, 220);
+        }
+      }
+    },
+    setHowToUseOpen: (open) => dispatch({ type: 'SET_HOWTO_OPEN', open }),
+    dismissHowToUse: () => {
+      try {
+        localStorage.setItem(HOWTO_SEEN_KEY, 'true');
+      } catch {
+        // ignore
+      }
+      dispatch({ type: 'SET_HOWTO_OPEN', open: false });
+    },
+    setProfileOpen: (open) => dispatch({ type: 'SET_PROFILE_OPEN', open }),
     setActiveCategory: (category) => dispatch({ type: 'SET_CATEGORY', category }),
     setActiveVideo: (videoId) => dispatch({ type: 'SET_ACTIVE_VIDEO', videoId }),
     setCurrentTime: (time) => dispatch({ type: 'SET_CURRENT_TIME', time }),

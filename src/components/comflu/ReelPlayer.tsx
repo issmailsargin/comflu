@@ -287,13 +287,13 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({
         onTouchStart={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
         aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-        title={isMuted ? 'Unmute' : 'Mute'}
-        className="absolute right-3 top-3 z-30 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-white/60 bg-white/95 text-slate-900 shadow-sm transition-all hover:bg-white active:scale-95"
+        title={isMuted ? 'Sesi Aç' : 'Sessize Al'}
+        className="absolute right-3 top-3 z-30 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-[#111216]/85 text-white shadow-lg transition-all ease-comflu hover:border-white/30 active:scale-[0.96]"
       >
         {isMuted ? (
-          <VolumeX className="h-4 w-4" />
+          <VolumeX className="h-4 w-4 text-white/80" />
         ) : (
-          <Volume2 className="h-4 w-4 text-blue-600" />
+          <Volume2 className="h-4 w-4 text-[#3B82F6]" />
         )}
       </button>
     </div>

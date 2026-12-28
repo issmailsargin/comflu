@@ -10,7 +10,33 @@ export type StoreName =
   | 'DJI Store'
   | 'Target'
   | 'Walmart'
-  | 'Official Store';
+  | 'Official Store'
+  | 'Trendyol'
+  | 'Hepsiburada'
+  | 'Amazon TR'
+  | 'Teknosa'
+  | 'Vatan'
+  | 'MediaMarkt'
+  | 'N11'
+  | (string & {});
+
+export type ProductRegion = 'TR' | 'GLOBAL';
+export type ProductPublishStatus = 'published' | 'pending_review';
+
+export interface RegionalStoreOffer {
+  name: string;
+  price: number;
+  currency: string;
+  url: string;
+  inStock: boolean;
+  updatedAt: string;
+}
+
+export interface PriceHistoryPoint {
+  date: string;
+  lowestPrice: number;
+  store: string;
+}
 
 export type CategoryFilter = 'All' | 'Tech' | 'Gadgets' | 'Beauty' | 'Fashion';
 
@@ -20,12 +46,19 @@ export type SortOption = 'lowest-price' | 'fastest-delivery';
 
 export type BottomTab = 'reels' | 'camera' | 'post' | 'bag';
 
+export interface ComfluUserProfile {
+  name: string;
+  email?: string;
+  provider: 'apple' | 'google' | 'email' | 'guest';
+}
+
 export type StockStatus = 'In Stock' | 'Low Stock' | 'Out of Stock';
 
 export interface StoreOffer {
   id: string;
   store: StoreName;
   price: number;
+  currency?: string;
   shippingCost: number;
   deliveryDays: number;
   deliveryEstimate: string;
@@ -38,6 +71,7 @@ export interface StoreOffer {
   reviewCount: number;
   isSponsored?: boolean;
   isAffiliate?: boolean;
+  updatedAt?: string;
   url: string;
 }
 
@@ -92,6 +126,12 @@ export interface TaggedProduct {
   offers: StoreOffer[];
   alternatives: BudgetAlternative[];
   priceUpdatedAt?: string;
+  region?: ProductRegion;
+  stores?: RegionalStoreOffer[];
+  priceHistory?: PriceHistoryPoint[];
+  aiComment?: string;
+  status?: ProductPublishStatus;
+  sourceId?: string;
 }
 
 export interface VideoComment {
@@ -176,6 +216,10 @@ export interface VideoPost {
   trustScoreLabel?: string;
   matchType?: 'Exact Match' | 'Similar Match';
   isAffiliateSponsored?: boolean;
+  region?: ProductRegion;
+  status?: ProductPublishStatus;
+  sourceId?: string;
+  aiComment?: string;
 }
 
 export interface BagItem {
@@ -189,6 +233,7 @@ export interface BagItem {
   focalPoint?: string;
   store: StoreName;
   price: number;
+  currency?: string;
   shippingCost: number;
   deliveryEstimate: string;
   stockStatus?: StockStatus;
@@ -232,6 +277,12 @@ export interface CameraScanResult {
   detectedVia?: 'vision' | 'barcode' | 'manual' | 'grounded';
   grounded?: boolean;
   sources?: Array<{ title: string; uri: string }>;
+  region?: ProductRegion;
+  stores?: RegionalStoreOffer[];
+  priceHistory?: PriceHistoryPoint[];
+  aiComment?: string;
+  status?: ProductPublishStatus;
+  sourceId?: string;
 }
 
 export interface ToastMessage {

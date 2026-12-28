@@ -1,19 +1,20 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, CheckCircle2, Mail, Sparkles, X } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 
 const WAITLIST_STORAGE_KEY = 'comflu_waitlist_signups_v1';
 
-type WaitlistRole = 'Shopper' | 'Creator' | 'Brand / Investor';
+type WaitlistRole = 'Alıcı' | 'İçerik Üretici' | 'Marka / Yatırımcı';
 
 export const WaitlistModal: React.FC = () => {
   const { state, closeWaitlistModal, pushToast } = useComflu();
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<WaitlistRole>('Shopper');
+  const [role, setRole] = useState<WaitlistRole>('Alıcı');
   const [error, setError] = useState<string | null>(null);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
 
-  if (!state.waitlistModal.open) return null;
+  if (!state.waitlistModal.open || typeof document === 'undefined') return null;
 
   const handleClose = () => {
     setError(null);
@@ -24,7 +25,7 @@ export const WaitlistModal: React.FC = () => {
     e.preventDefault();
     const cleaned = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
-      setError('Please enter a valid email address.');
+      setError('Lütfen geçerli bir e-posta adresi girin.');
       return;
     }
 
@@ -50,29 +51,29 @@ export const WaitlistModal: React.FC = () => {
     setError(null);
     setSubmittedEmail(cleaned);
     setEmail('');
-    pushToast('You’re on the Waitlist', 'We’ll send your early access invite soon.', 'emerald');
+    pushToast('Bekleme Listesine Eklendin', 'Erken erişim davetin yakında gelecek.', 'emerald');
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[10010] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div
-        className="animate-fade-in absolute inset-0 bg-black/55"
+        className="animate-fade-in absolute inset-0 bg-black/65"
         onClick={handleClose}
       />
 
-      <div className="animate-sheet-rise relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] border border-slate-200/80 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_32px_90px_rgba(15,23,42,0.22)] sm:rounded-[28px]">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+      <div className="animate-sheet-rise relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] border border-white/[0.1] bg-[#111216] pb-[env(safe-area-inset-bottom)] text-white shadow-[0_32px_90px_rgba(0,0,0,0.75)] sm:rounded-[28px]">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-emerald-600" />
-            <span className="text-xs font-bold tracking-wide text-slate-900 uppercase">
-              {state.waitlistModal.source || 'Early Access'}
+            <Sparkles className="h-4 w-4 text-emerald-400" />
+            <span className="text-xs font-bold tracking-wide text-white uppercase">
+              {state.waitlistModal.source || 'Erken Erişim'}
             </span>
           </div>
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Close waitlist modal"
-            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-950"
+            aria-label="Bekleme listesi penceresini kapat"
+            className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.05] text-white/70 transition-all hover:bg-white/[0.12] hover:text-white active:scale-[0.96]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -81,17 +82,16 @@ export const WaitlistModal: React.FC = () => {
         <div className="p-6">
           {submittedEmail ? (
             <div className="py-4 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
                 <CheckCircle2 className="h-6 w-6" />
               </div>
-              <h3 className="mt-4 font-[var(--font-display)] text-xl font-bold text-slate-950">
-                You’re on the list
+              <h3 className="mt-4 font-display text-xl font-bold tracking-[-0.02em] text-white">
+                Listeye alındın
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                We reserved early access for{' '}
-                <span className="font-semibold text-slate-950">{submittedEmail}</span> as a{' '}
-                <span className="font-semibold text-slate-950">{role}</span>. We’ll reach out as
-                mobile apps & creator payouts roll out.
+              <p className="mt-2 text-sm leading-relaxed text-[#9CA3AF]">
+                <span className="font-semibold text-white">{submittedEmail}</span> adresi{' '}
+                <span className="font-semibold text-white">{role}</span> olarak erken erişim
+                listesine kaydedildi.
               </p>
               <button
                 type="button"
@@ -99,54 +99,56 @@ export const WaitlistModal: React.FC = () => {
                   setSubmittedEmail(null);
                   handleClose();
                 }}
-                className="mt-6 w-full rounded-2xl bg-slate-950 py-3 text-sm font-semibold text-white transition-all hover:bg-slate-800 active:scale-[0.98]"
+                className="ease-comflu mt-6 w-full rounded-2xl bg-white py-3 text-sm font-semibold text-[#070709] transition-all hover:bg-[#3B82F6] hover:text-white active:scale-[0.97]"
               >
-                Back to Comflu
+                Comflu&apos;ya Dön
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <h3 className="font-[var(--font-display)] text-xl font-bold tracking-tight text-slate-950">
-                  Get Priority Access to Comflu
+                <h3 className="font-display text-xl font-bold tracking-[-0.03em] text-white">
+                  Comflu Erken Erişimi
                 </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
-                  Unlock iOS & Android apps, instant price-drop alerts, and Creator Studio revenue
-                  sharing as we launch globally.
+                <p className="mt-1.5 text-sm leading-relaxed text-[#9CA3AF]">
+                  iOS ve Android uygulamaları, anlık fiyat düşüş alarmları ve Creator Studio
+                  özellikleri için öncelikli erişim al.
                 </p>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
-                  I’m joining as a
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#9CA3AF] uppercase">
+                  Katılım profili
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {(['Shopper', 'Creator', 'Brand / Investor'] as WaitlistRole[]).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => setRole(option)}
-                      className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition-all ${
-                        role === option
-                          ? 'border-slate-950 bg-slate-950 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      {option}
-                    </button>
-                  ))}
+                  {(['Alıcı', 'İçerik Üretici', 'Marka / Yatırımcı'] as WaitlistRole[]).map(
+                    (option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => setRole(option)}
+                        className={`ease-comflu rounded-xl border px-2 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
+                          role === option
+                            ? 'border-white bg-white text-[#070709]'
+                            : 'border-white/[0.1] bg-white/[0.04] text-white/75 hover:bg-white/[0.09]'
+                        }`}
+                      >
+                        {option}
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
 
               <div>
                 <label
                   htmlFor="waitlist-email"
-                  className="mb-1.5 block text-[11px] font-semibold tracking-wide text-slate-500 uppercase"
+                  className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#9CA3AF] uppercase"
                 >
-                  Work or Personal Email
+                  E-posta Adresi
                 </label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-white/40" />
                   <input
                     id="waitlist-email"
                     type="email"
@@ -155,29 +157,30 @@ export const WaitlistModal: React.FC = () => {
                       setEmail(e.target.value);
                       if (error) setError(null);
                     }}
-                    placeholder="you@company.com"
+                    placeholder="ornek@email.com"
                     required
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pr-3.5 pl-10 text-sm text-slate-950 placeholder:text-slate-400 focus:border-slate-950 focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] py-3 pr-3.5 pl-10 text-sm text-white placeholder:text-white/35 focus:border-[#3B82F6] focus:outline-none"
                   />
                 </div>
-                {error && <p className="mt-1.5 text-xs font-medium text-rose-600">{error}</p>}
+                {error && <p className="mt-1.5 text-xs font-medium text-rose-400">{error}</p>}
               </div>
 
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 py-3.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-slate-800 active:scale-[0.98]"
+                className="btn-sheen ease-comflu flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.35)] transition-all hover:bg-[#3B82F6] active:scale-[0.97]"
               >
-                Request Early Access
+                Erken Erişim İste
                 <ArrowRight className="h-4 w-4" />
               </button>
 
-              <p className="text-center text-[11px] text-slate-400">
-                No spam. Unsubscribe anytime with one click.
+              <p className="text-center text-[11px] text-white/40">
+                Spam yok. İstediğin zaman tek tıkla çıkabilirsin.
               </p>
             </form>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -292,26 +292,26 @@ export const CreatorStudioView: React.FC = () => {
   };
 
   return (
-    <div className="h-[100dvh] min-h-[100dvh] w-full overflow-y-auto bg-[#F8FAFC] px-4 pb-28 pt-16 sm:px-6">
+    <div className="h-[100dvh] min-h-[100dvh] w-full overflow-y-auto bg-[#070709] px-4 pb-28 pt-20 text-white sm:px-6 md:pt-8">
       <div className="mx-auto max-w-4xl space-y-5 pb-8">
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="font-display text-xl font-bold tracking-tight text-slate-950">
+            <h1 className="font-display text-xl font-bold tracking-[-0.03em] text-white">
               Creator Studio
             </h1>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Paste 5–30 YouTube Shorts or MP4 URLs to populate the infinite live Reels feed in 10
-              seconds.
+            <p className="mt-0.5 text-xs text-[#9CA3AF]">
+              5–30 YouTube Shorts veya MP4 linkini yapıştırarak canlı Reels akışını 10 saniyede
+              zenginleştir.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setBulkLinksText(SAMPLE_BULK_LINKS)}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3.5 text-xs font-semibold text-blue-700 shadow-xs transition-all hover:border-blue-300 hover:bg-blue-50 active:scale-95"
+            className="ease-comflu inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#3B82F6]/35 bg-[#2563EB]/15 px-3.5 text-xs font-semibold text-[#60A5FA] transition-all hover:border-[#3B82F6]/60 hover:bg-[#2563EB]/25 active:scale-[0.96]"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Load 5 Sample Shorts</span>
+            <span>5 Örnek Short Yükle</span>
           </button>
         </div>
 
@@ -320,65 +320,65 @@ export const CreatorStudioView: React.FC = () => {
           aria-label="Creator Metrics"
           className="grid grid-cols-2 gap-3 sm:grid-cols-4"
         >
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 shadow-xs backdrop-blur-md">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-              <span>Total Views</span>
-              <Eye className="h-3.5 w-3.5 text-blue-600" />
+          <div className="rounded-2xl border border-white/[0.09] bg-[#111216] p-3.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#9CA3AF]">
+              <span>Toplam İzlenme</span>
+              <Eye className="h-3.5 w-3.5 text-[#3B82F6]" />
             </div>
-            <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-slate-950">
+            <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-white">
               {formatCompactCount(creatorMetrics.totalViews)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 shadow-xs backdrop-blur-md">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-              <span>Product Scans</span>
-              <ScanSearch className="h-3.5 w-3.5 text-blue-600" />
+          <div className="rounded-2xl border border-white/[0.09] bg-[#111216] p-3.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#9CA3AF]">
+              <span>Ürün Taraması</span>
+              <ScanSearch className="h-3.5 w-3.5 text-[#3B82F6]" />
             </div>
-            <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-slate-950">
+            <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-white">
               {formatCompactCount(creatorMetrics.productScans)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 shadow-xs backdrop-blur-md">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-              <span>Store Clicks</span>
-              <MousePointerClick className="h-3.5 w-3.5 text-emerald-600" />
+          <div className="rounded-2xl border border-white/[0.09] bg-[#111216] p-3.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#9CA3AF]">
+              <span>Mağaza Tıklaması</span>
+              <MousePointerClick className="h-3.5 w-3.5 text-emerald-400" />
             </div>
-            <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-slate-950">
+            <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-white">
               {formatCompactCount(creatorMetrics.storeClicks)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 shadow-xs backdrop-blur-md">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-              <span>Est. Affiliate Revenue</span>
-              <DollarSign className="h-3.5 w-3.5 text-emerald-600" />
+          <div className="rounded-2xl border border-white/[0.09] bg-[#111216] p-3.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#9CA3AF]">
+              <span>Tahmini Gelir</span>
+              <DollarSign className="h-3.5 w-3.5 text-emerald-400" />
             </div>
-            <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-emerald-700">
+            <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-emerald-400">
               ${creatorMetrics.estimatedRevenue.toFixed(2)}
             </p>
           </div>
         </section>
 
         {/* 10-Second Bulk Video Link Importer */}
-        <section className="rounded-3xl border border-blue-200/80 bg-white p-5 shadow-[0_14px_38px_rgba(37,99,235,0.06)] sm:p-6">
+        <section className="rounded-3xl border border-[#3B82F6]/25 bg-[#111216] p-5 sm:p-6">
           <div className="mb-3.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="font-display text-sm font-bold text-slate-950">
-                Bulk Add Reels (Paste Links)
+              <h2 className="font-display text-sm font-bold text-white">
+                Toplu Reels Ekle (Link Yapıştır)
               </h2>
-              <p className="text-[11px] text-slate-500">
-                Paste 5–30 YouTube Shorts URLs (<span className="font-mono">youtube.com/shorts/...</span>) or direct <span className="font-mono">.mp4</span> links, one per line. Saved automatically across refreshes.
+              <p className="text-[11px] text-[#9CA3AF]">
+                Her satıra bir YouTube Shorts (<span className="font-mono text-white/75">youtube.com/shorts/...</span>) veya direkt <span className="font-mono text-white/75">.mp4</span> linki yapıştırın.
               </p>
             </div>
             {parsedBulkItems.length > 0 && (
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>
                   {ytCount > 0 ? `${ytCount} Shorts` : ''}
                   {ytCount > 0 && mp4Count > 0 ? ' · ' : ''}
-                  {mp4Count > 0 ? `${mp4Count} MP4` : ''} ready
+                  {mp4Count > 0 ? `${mp4Count} MP4` : ''} hazır
                 </span>
               </span>
             )}
@@ -392,24 +392,24 @@ export const CreatorStudioView: React.FC = () => {
               placeholder={
                 'https://www.youtube.com/shorts/RwjB3t24Wpo\nhttps://www.youtube.com/shorts/xVQfeNAV_QA\nhttps://www.youtube.com/shorts/UWxv1LDw2AI\nhttps://cdn.example.com/product-demo.mp4'
               }
-              className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 font-mono text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-blue-500 focus:bg-white"
+              className="w-full rounded-2xl border border-white/[0.1] bg-[#0B0C0F] p-3.5 font-mono text-xs leading-relaxed text-white placeholder:text-white/30 outline-none transition-colors focus:border-[#3B82F6]"
             />
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11px] font-semibold text-slate-500">Category:</span>
+                <span className="mr-1 text-[11px] font-semibold text-[#9CA3AF]">Kategori:</span>
                 {BULK_CATEGORIES.map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setBulkCategoryMode(cat)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`ease-comflu rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-[0.96] ${
                       bulkCategoryMode === cat
-                        ? 'bg-slate-950 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-white text-[#070709]'
+                        : 'border border-white/[0.08] bg-white/[0.04] text-[#9CA3AF] hover:bg-white/[0.1] hover:text-white'
                     }`}
                   >
-                    {cat === 'Auto' ? 'Auto-Detect' : cat}
+                    {cat === 'Auto' ? 'Otomatik' : cat}
                   </button>
                 ))}
               </div>
@@ -417,17 +417,17 @@ export const CreatorStudioView: React.FC = () => {
               <button
                 type="submit"
                 disabled={isImportingBulk || parsedBulkItems.length === 0}
-                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-slate-950 px-5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-600 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-sheen ease-comflu inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.35)] transition-all hover:bg-[#3B82F6] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {isImportingBulk ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Importing Reels...</span>
+                    <span>İçe Aktarılıyor...</span>
                   </>
                 ) : (
                   <span>
-                    Import {parsedBulkItems.length > 0 ? `${parsedBulkItems.length} ` : ''}Reels to
-                    Live Feed
+                    {parsedBulkItems.length > 0 ? `${parsedBulkItems.length} ` : ''}Reels&apos;i
+                    Akışa Ekle
                   </span>
                 )}
               </button>
@@ -436,13 +436,13 @@ export const CreatorStudioView: React.FC = () => {
         </section>
 
         {/* Multi-File Bulk MP4 Upload Dropzone */}
-        <section className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-[0_12px_36px_rgba(15,23,42,0.05)] sm:p-6">
+        <section className="rounded-3xl border border-white/[0.09] bg-[#111216] p-5 sm:p-6">
           <div className="mb-3">
-            <h2 className="font-display text-sm font-bold text-slate-950">
-              Drag &amp; Drop Local MP4 Files
+            <h2 className="font-display text-sm font-bold text-white">
+              Yerel MP4 Dosyalarını Sürükle &amp; Bırak
             </h2>
-            <p className="text-[11px] text-slate-500">
-              Upload one or more `.mp4` files from your device for instant playback in the live feed.
+            <p className="text-[11px] text-[#9CA3AF]">
+              Cihazından bir veya birden fazla `.mp4` videosunu seçerek canlı akışta hemen oynat.
             </p>
           </div>
 
@@ -455,15 +455,15 @@ export const CreatorStudioView: React.FC = () => {
             onDrop={handleDrop}
             className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-6 text-center transition-all ${
               isDragging
-                ? 'border-blue-500 bg-blue-50/70'
-                : 'border-slate-300 bg-[#F8FAFC] hover:border-blue-400 hover:bg-blue-50/30'
+                ? 'border-[#3B82F6] bg-[#2563EB]/15'
+                : 'border-white/[0.14] bg-[#0B0C0F] hover:border-[#3B82F6]/60 hover:bg-[#2563EB]/[0.07]'
             }`}
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-xs">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#2563EB]/20 text-[#60A5FA]">
               <Upload className="h-4 w-4" />
             </span>
-            <p className="text-xs font-bold text-slate-900">
-              Select or drag &amp; drop `.mp4` video files
+            <p className="text-xs font-bold text-white">
+              `.mp4` video dosyalarını seç veya sürükleyip bırak
             </p>
             <input
               type="file"
@@ -476,34 +476,34 @@ export const CreatorStudioView: React.FC = () => {
         </section>
 
         {/* Single Video Publisher with Custom Product Metadata */}
-        <section className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-[0_12px_36px_rgba(15,23,42,0.05)] sm:p-6">
-          <div className="mb-4 border-b border-slate-100 pb-3.5">
-            <h2 className="font-display text-sm font-bold text-slate-950">
-              Single Reel &amp; Custom Product Tag Publisher
+        <section className="rounded-3xl border border-white/[0.09] bg-[#111216] p-5 sm:p-6">
+          <div className="mb-4 border-b border-white/[0.08] pb-3.5">
+            <h2 className="font-display text-sm font-bold text-white">
+              Tekli Reel &amp; Ürün Etiketi Yayınla
             </h2>
-            <p className="text-[11px] text-slate-500">
-              Publish an individual YouTube Short or MP4 clip with exact product pricing.
+            <p className="text-[11px] text-[#9CA3AF]">
+              Özel ürün fiyatı ve mağaza linkiyle tek bir YouTube Short veya MP4 video ekle.
             </p>
           </div>
 
           <form onSubmit={handleSubmitSingle} className="grid gap-5 lg:grid-cols-12">
             {/* Left / Live Masked Preview */}
             <div className="space-y-3 lg:col-span-5">
-              <label className="block text-xs font-semibold text-slate-700">
-                YouTube Shorts or MP4 URL
+              <label className="block text-xs font-semibold text-white/80">
+                YouTube Shorts veya MP4 Linki
               </label>
               <div className="relative">
-                <Link2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Link2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
                 <input
                   type="text"
                   value={videoLinkInput}
                   onChange={(e) => setVideoLinkInput(e.target.value)}
-                  placeholder="https://youtube.com/shorts/... or .mp4 URL"
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-blue-500 focus:bg-white"
+                  placeholder="https://youtube.com/shorts/... veya .mp4 linki"
+                  className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#0B0C0F] pl-10 pr-3 text-xs text-white placeholder:text-white/30 outline-none transition-colors focus:border-[#3B82F6]"
                 />
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-950">
+              <div className="overflow-hidden rounded-2xl border border-white/[0.1] bg-[#070709]">
                 {detectedSingleYtId ? (
                   <div className="relative aspect-[9/16] max-h-64 w-full overflow-hidden">
                     <iframe
@@ -524,13 +524,13 @@ export const CreatorStudioView: React.FC = () => {
                     preload="metadata"
                     crossOrigin="anonymous"
                     {...({ 'webkit-playsinline': 'true' } as Record<string, string>)}
-                    className="aspect-video w-full bg-slate-950 object-cover"
+                    className="aspect-video w-full bg-[#070709] object-cover"
                   />
                 ) : (
-                  <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-slate-50 p-4 text-center">
-                    <Film className="h-6 w-6 text-slate-300" />
-                    <p className="text-xs font-medium text-slate-500">
-                      Video preview appears automatically for valid YouTube Shorts or MP4 URLs.
+                  <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-[#0B0C0F] p-4 text-center">
+                    <Film className="h-6 w-6 text-white/25" />
+                    <p className="text-xs font-medium text-[#9CA3AF]">
+                      Geçerli bir YouTube Shorts veya MP4 linki girdiğinde önizleme otomatik açılır.
                     </p>
                   </div>
                 )}
@@ -541,37 +541,37 @@ export const CreatorStudioView: React.FC = () => {
             <div className="space-y-3.5 lg:col-span-7">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Video Title
+                  <label className="mb-1 block text-xs font-semibold text-white/80">
+                    Video Başlığı
                   </label>
                   <input
                     type="text"
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g., iPhone 16 Ultramarine Review"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+                    placeholder="Örn. iPhone 16 Ultramarine İnceleme"
+                    className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#0B0C0F] px-3 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#3B82F6]"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Channel Name
+                  <label className="mb-1 block text-xs font-semibold text-white/80">
+                    Kanal Adı
                   </label>
                   <input
                     type="text"
                     required
                     value={channelName}
                     onChange={(e) => setChannelName(e.target.value)}
-                    placeholder="e.g., Tech Spotlight"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+                    placeholder="Örn. Tech Spotlight"
+                    className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#0B0C0F] px-3 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#3B82F6]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  Category
+                <label className="mb-1.5 block text-xs font-semibold text-white/80">
+                  Kategori
                 </label>
                 <div className="grid grid-cols-4 gap-1.5">
                   {CATEGORIES.map((cat) => (
@@ -579,10 +579,10 @@ export const CreatorStudioView: React.FC = () => {
                       key={cat}
                       type="button"
                       onClick={() => setCategory(cat)}
-                      className={`h-9 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
+                      className={`ease-comflu h-9 rounded-xl text-xs font-semibold transition-all active:scale-[0.96] ${
                         category === cat
-                          ? 'bg-slate-950 text-white shadow-xs'
-                          : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                          ? 'bg-white text-[#070709]'
+                          : 'border border-white/[0.09] bg-white/[0.04] text-[#9CA3AF] hover:bg-white/[0.1] hover:text-white'
                       }`}
                     >
                       {cat}
@@ -593,33 +593,33 @@ export const CreatorStudioView: React.FC = () => {
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Tagged Product Name
+                  <label className="mb-1 block text-xs font-semibold text-white/80">
+                    Etiketlenen Ürün Adı
                   </label>
                   <input
                     type="text"
                     required
                     value={productName}
                     onChange={(e) => setProductName(e.target.value)}
-                    placeholder="e.g., Sony WH-1000XM5"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+                    placeholder="Örn. Sony WH-1000XM5"
+                    className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#0B0C0F] px-3 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#3B82F6]"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Match Type
+                  <label className="mb-1 block text-xs font-semibold text-white/80">
+                    Eşleşme Tipi
                   </label>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B0C0F] p-1">
                     {(['Exact Match', 'Similar Match'] as const).map((type) => (
                       <button
                         key={type}
                         type="button"
                         onClick={() => setMatchType(type)}
-                        className={`h-9 rounded-lg text-[11px] font-semibold transition-all ${
+                        className={`ease-comflu h-9 rounded-lg text-[11px] font-semibold transition-all ${
                           matchType === type
-                            ? 'bg-white text-slate-950 shadow-xs'
-                            : 'text-slate-500 hover:text-slate-800'
+                            ? 'bg-white text-[#070709]'
+                            : 'text-[#9CA3AF] hover:text-white'
                         }`}
                       >
                         {type}
@@ -631,16 +631,16 @@ export const CreatorStudioView: React.FC = () => {
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Primary Store
+                  <label className="mb-1 block text-xs font-semibold text-white/80">
+                    Birincil Mağaza
                   </label>
                   <select
                     value={store}
                     onChange={(e) => setStore(e.target.value as StoreName)}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
+                    className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#0B0C0F] px-3 text-xs text-white outline-none focus:border-[#3B82F6]"
                   >
                     {STORE_OPTIONS.map((s) => (
-                      <option key={s} value={s}>
+                      <option key={s} value={s} className="bg-[#111216] text-white">
                         {s}
                       </option>
                     ))}
@@ -648,8 +648,8 @@ export const CreatorStudioView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Price (USD)
+                  <label className="mb-1 block text-xs font-semibold text-white/80">
+                    Fiyat (USD)
                   </label>
                   <input
                     type="number"
@@ -659,29 +659,29 @@ export const CreatorStudioView: React.FC = () => {
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     placeholder="149"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 font-mono text-xs tabular-nums text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
+                    className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#0B0C0F] px-3 font-mono text-xs tabular-nums text-white outline-none focus:border-[#3B82F6]"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Store / Affiliate URL
+                  <label className="mb-1 block text-xs font-semibold text-white/80">
+                    Mağaza / Link URL
                   </label>
                   <input
                     type="url"
                     value={storeUrl}
                     onChange={(e) => setStoreUrl(e.target.value)}
-                    placeholder="https://... (auto if blank)"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+                    placeholder="https://... (boş bırakılırsa otomatik)"
+                    className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#0B0C0F] px-3 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#3B82F6]"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2.5">
+              <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#0B0C0F] px-3.5 py-2.5">
                 <div>
-                  <p className="text-xs font-semibold text-slate-900">Affiliate / Sponsored</p>
-                  <p className="text-[11px] text-slate-500">
-                    Displays a clear disclosure badge on the video card and store offer.
+                  <p className="text-xs font-semibold text-white">İş Ortağı / Sponsorlu</p>
+                  <p className="text-[11px] text-[#9CA3AF]">
+                    Video kartı ve mağaza teklifinde şeffaf bilgilendirme rozeti gösterir.
                   </p>
                 </div>
                 <button
@@ -690,7 +690,7 @@ export const CreatorStudioView: React.FC = () => {
                   aria-checked={isAffiliateSponsored}
                   onClick={() => setIsAffiliateSponsored((prev) => !prev)}
                   className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                    isAffiliateSponsored ? 'bg-blue-600' : 'bg-slate-300'
+                    isAffiliateSponsored ? 'bg-[#2563EB]' : 'bg-white/15'
                   }`}
                 >
                   <span
@@ -703,38 +703,38 @@ export const CreatorStudioView: React.FC = () => {
 
               <button
                 type="submit"
-                className="h-12 w-full rounded-2xl bg-slate-950 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-600 active:scale-[0.99]"
+                className="btn-sheen ease-comflu h-12 w-full rounded-2xl bg-white text-sm font-semibold text-[#070709] shadow-sm transition-all hover:bg-[#3B82F6] hover:text-white active:scale-[0.98]"
               >
-                Publish to Feed
+                Akışta Yayınla
               </button>
             </div>
           </form>
         </section>
 
         {/* Published Videos Manager */}
-        <section className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-3xl border border-white/[0.09] bg-[#111216] p-5 sm:p-6">
           <div className="mb-3.5 flex items-center justify-between">
             <div>
-              <h2 className="font-display text-sm font-bold text-slate-950">
-                Published Videos Manager
+              <h2 className="font-display text-sm font-bold text-white">
+                Yayınlanan Videolar
               </h2>
-              <p className="text-[11px] text-slate-500">
-                Creator-added YouTube Shorts &amp; MP4 Reels currently prepended to the infinite Feed.
+              <p className="text-[11px] text-[#9CA3AF]">
+                Canlı Reels akışının başına eklenen YouTube Shorts &amp; MP4 klipler.
               </p>
             </div>
-            <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-slate-700">
-              {state.creatorVideos.length} published
+            <span className="rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-white/80">
+              {state.creatorVideos.length} video
             </span>
           </div>
 
           {state.creatorVideos.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-[#F8FAFC] px-4 py-8 text-center">
-              <p className="text-xs font-semibold text-slate-700">
-                No custom creator Reels added yet
+            <div className="rounded-2xl border border-dashed border-white/[0.12] bg-[#0B0C0F] px-4 py-8 text-center">
+              <p className="text-xs font-semibold text-white/80">
+                Henüz özel Creator Reel eklenmedi
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Use Bulk Add Reels above or click &ldquo;Load 5 Sample Shorts&rdquo; to import
-                instantly.
+              <p className="mt-1 text-[11px] text-[#9CA3AF]">
+                Yukarıdaki Toplu Reels Ekle alanını kullan veya &ldquo;5 Örnek Short Yükle&rdquo;
+                butonuna tıkla.
               </p>
             </div>
           ) : (
@@ -742,10 +742,10 @@ export const CreatorStudioView: React.FC = () => {
               {state.creatorVideos.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-[#F8FAFC] p-3 sm:flex-row sm:items-center"
+                  className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#16181E] p-3 sm:flex-row sm:items-center"
                 >
                   {item.youtubeId ? (
-                    <div className="flex h-20 w-full shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-950 text-white sm:h-16 sm:w-28">
+                    <div className="flex h-20 w-full shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#070709] text-white sm:h-16 sm:w-28">
                       <div className="flex flex-col items-center gap-1">
                         <Youtube className="h-5 w-5 text-red-500" />
                         <span className="font-mono text-[10px] text-white/75">
@@ -763,27 +763,27 @@ export const CreatorStudioView: React.FC = () => {
                       disablePictureInPicture
                       preload="metadata"
                       {...({ 'webkit-playsinline': 'true' } as Record<string, string>)}
-                      className="h-24 w-full shrink-0 rounded-xl border border-slate-200 bg-slate-950 object-cover sm:h-16 sm:w-28"
+                      className="h-24 w-full shrink-0 rounded-xl border border-white/[0.1] bg-[#070709] object-cover sm:h-16 sm:w-28"
                     />
                   )}
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                      <span className="font-bold text-slate-900">{item.category}</span>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9CA3AF]">
+                      <span className="font-bold text-white">{item.category}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-blue-700">
+                      <span className="font-semibold text-[#60A5FA]">
                         {item.productName} ({formatUSD(item.price)})
                       </span>
                       {item.isAffiliateSponsored && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span>Affiliate</span>
+                          <span>İş Ortağı</span>
                         </>
                       )}
                     </div>
 
-                    <p className="mt-1 truncate text-xs font-bold text-slate-950">{item.title}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
+                    <p className="mt-1 truncate text-xs font-bold text-white">{item.title}</p>
+                    <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
                       {item.channelName} · {item.store} · {item.matchType}
                     </p>
                   </div>
@@ -792,19 +792,19 @@ export const CreatorStudioView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openVideoInFeed(item.id)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-950 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-blue-600"
+                      className="ease-comflu inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-[11px] font-semibold text-[#070709] transition-colors hover:bg-[#3B82F6] hover:text-white active:scale-[0.96]"
                     >
-                      <span>Open in Feed</span>
+                      <span>Akışta Aç</span>
                       <ExternalLink className="h-3 w-3" />
                     </button>
                     <button
                       type="button"
                       onClick={() => deleteCreatorVideo(item.id)}
-                      aria-label={`Delete ${item.title}`}
-                      className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-50"
+                      aria-label={`Sil: ${item.title}`}
+                      className="ease-comflu inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-[11px] font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 active:scale-[0.96]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      <span>Delete</span>
+                      <span>Sil</span>
                     </button>
                   </div>
                 </div>

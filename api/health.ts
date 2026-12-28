@@ -1,11 +1,9 @@
-import { getServerGenAI } from '../src/server/visualIntelligence.js';
-
-export default function handler(req: any, res: any) {
+export default function handler(_req: any, res: any) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
   return res.status(200).json({
     status: 'ok',
-    service: 'Comflu Intelligence Engine',
-    geminiConfigured: Boolean(getServerGenAI()),
+    service: 'comflu',
     timestamp: new Date().toISOString(),
   });
 }

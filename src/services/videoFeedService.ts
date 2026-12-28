@@ -442,6 +442,119 @@ function normalizeRemoteStore(raw: unknown): StoreName {
   return 'Amazon';
 }
 
+export function automationRecordToVideoPost(entry: any, idx = 0): VideoPost {
+  const category = normalizeRemoteCategory(entry.category, `${entry.title} ${entry.productName}`);
+  const region: 'TR' | 'GLOBAL' = entry.region === 'TR' ? 'TR' : 'GLOBAL';
+  const rawStores = Array.isArray(entry.stores) ? entry.stores : [];
+  const productName = String(entry.productName || entry.title || 'Featured Product');
+  const prodId = `prod-${entry.id || entry.sourceId || idx}`;
+  const nowIso = String(entry.createdAt || new Date().toISOString());
+
+  const sortedStores = [...rawStores].sort((a: any, b: any) => {
+    if ((a?.inStock !== false) !== (b?.inStock !== false)) {
+      return a?.inStock !== false ? -1 : 1;
+    }
+    return Number(a?.price || 0) - Number(b?.price || 0);
+  });
+
+  const lowestStore = sortedStores[0];
+  const basePrice = Number(lowestStore?.price) || getDefaultPriceForCategory(category, idx);
+  const currency = lowestStore?.currency || (region === 'TR' ? 'TRY' : 'USD');
+
+  const offers =
+    sortedStores.length > 0
+      ? sortedStores.map((s: any, sIdx: number) => ({
+          id: `${prodId}-s-${sIdx}`,
+          store: String(s.name || 'Store'),
+          price: Number(s.price) || basePrice,
+          currency: String(s.currency || currency),
+          shippingCost: 0,
+          deliveryDays: sIdx === 0 ? 1 : 2,
+          deliveryEstimate: region === 'TR' ? 'Ücretsiz Kargo · 1-2 gün' : 'Free 2-day shipping',
+          inStock: s.inStock !== false,
+          stockCount: s.inStock === false ? 0 : 12,
+          stockStatus: (s.inStock === false ? 'Out of Stock' : 'In Stock') as 'In Stock' | 'Out of Stock',
+          sellerName: `${String(s.name || 'Store')} Verified`,
+          sellerTrustScore: Math.max(92, 98 - sIdx),
+          rating: Number((4.9 - sIdx * 0.1).toFixed(1)),
+          reviewCount: 420 + sIdx * 110,
+          updatedAt: String(s.updatedAt || nowIso),
+          url: String(s.url || 'https://www.google.com/search?tbm=shop&q=' + encodeURIComponent(productName)),
+        }))
+      : generateStoreOffersForPrice(productName, basePrice, prodId, category);
+
+  const rawHistory = Array.isArray(entry.priceHistory) ? entry.priceHistory : [];
+  const priceHistory30d =
+    rawHistory.length >= 2
+      ? rawHistory.map((h: any) => Number(h.lowestPrice) || basePrice)
+      : [
+          Math.round(basePrice * 1.15),
+          Math.round(basePrice * 1.11),
+          Math.round(basePrice * 1.07),
+          Math.round(basePrice * 1.03),
+          Math.round(basePrice),
+        ];
+
+  const posterUrl =
+    String(entry.posterUrl || '').trim() ||
+    (entry.youtubeId ? getYouTubeThumbnailUrl(entry.youtubeId) : getDefaultPosterForCategory(category));
+
+  return {
+    id: String(entry.id || `auto-${entry.sourceId || idx}`),
+    title: String(entry.title || productName),
+    caption: String(entry.caption || entry.aiComment || productName),
+    category,
+    channelName: String(entry.channelName || 'Comflu Automation'),
+    creatorName: String(entry.channelName || 'Comflu Automation'),
+    creatorHandle: '@comflu_auto',
+    creatorVerified: true,
+    youtubeId: typeof entry.youtubeId === 'string' && entry.youtubeId.length === 11 ? entry.youtubeId : undefined,
+    videoUrl: typeof entry.videoUrl === 'string' && entry.videoUrl ? entry.videoUrl : undefined,
+    posterUrl,
+    duration: 24,
+    viewsCount: 1200 + idx * 140,
+    likesCount: 94 + idx * 17,
+    createdAt: nowIso,
+    isSyncedFromRemote: true,
+    trustScoreLabel: '9.6/10',
+    region,
+    status: entry.status === 'published' ? 'published' : 'pending_review',
+    sourceId: entry.sourceId,
+    aiComment: entry.aiComment,
+    comments: [],
+    taggedProducts: [
+      {
+        id: prodId,
+        name: productName,
+        brand: String(entry.brand || productName.split(/\s+/)[0] || 'Comflu'),
+        variant: region === 'TR' ? 'Türkiye Fiyat Karşılaştırması' : 'Global Verified',
+        category,
+        description: String(entry.aiComment || entry.caption || productName),
+        imageUrl: posterUrl,
+        focalPoint: '50% 50%',
+        startTime: 0,
+        endTime: 24,
+        confidence: 97,
+        valueScore: 9.2,
+        trustRating: 96,
+        worthBreakdown: { quality: 9.2, value: 9.3, satisfaction: 9.1, trend: 9.0 },
+        priceHistory30d,
+        hotspot: { x: 26, y: 24, width: 48, height: 48 },
+        specs: offers.map((o) => o.store),
+        priceUpdatedAt: nowIso,
+        offers,
+        alternatives: generateBudgetAlternatives(productName, basePrice, prodId, category),
+        region,
+        stores: rawStores,
+        priceHistory: rawHistory,
+        aiComment: entry.aiComment,
+        status: entry.status,
+        sourceId: entry.sourceId,
+      },
+    ],
+  };
+}
+
 export function getInitialLocalOrFallbackReels(): VideoPost[] {
   const autoImported = buildAutoImportedReelPosts();
   const verifiedShorts = VERIFIED_SHORTS_FEED.map((item, idx) =>
@@ -467,6 +580,20 @@ export async function syncDiscoveryFeed(options?: {
   const baseReels = VERIFIED_SHORTS_FEED.map((item, idx) =>
     verifiedShortToVideoPost(item, idx)
   );
+
+  let automationPosts: VideoPost[] = [];
+  try {
+    const autoResp = await fetch('/api/reels', { headers: { Accept: 'application/json' } });
+    if (autoResp.ok) {
+      const autoJson = await autoResp.json();
+      const rawAuto = Array.isArray(autoJson?.automationReels) ? autoJson.automationReels : [];
+      automationPosts = rawAuto
+        .filter((item: any) => item?.status === 'published')
+        .map((item: any, idx: number) => automationRecordToVideoPost(item, idx));
+    }
+  } catch {
+    // Non-blocking fallback when static or offline
+  }
 
   const remoteFeedUrl = String(
     (import.meta as unknown as { env?: Record<string, string | undefined> }).env
@@ -540,9 +667,9 @@ export async function syncDiscoveryFeed(options?: {
 
         if (remotePosts.length > 0) {
           return {
-            videos: [...creatorPosts, ...remotePosts, ...autoImported, ...baseReels],
+            videos: [...automationPosts, ...creatorPosts, ...remotePosts, ...autoImported, ...baseReels],
             source: 'remote-r2',
-            syncedCount: remotePosts.length,
+            syncedCount: remotePosts.length + automationPosts.length,
           };
         }
       }
@@ -557,8 +684,8 @@ export async function syncDiscoveryFeed(options?: {
       : baseReels;
 
   return {
-    videos: [...creatorPosts, ...autoImported, ...orderedBase],
-    source: 'verified-shorts',
-    syncedCount: orderedBase.length + autoImported.length + creatorPosts.length,
+    videos: [...automationPosts, ...creatorPosts, ...autoImported, ...orderedBase],
+    source: automationPosts.length > 0 ? 'remote-r2' : 'verified-shorts',
+    syncedCount: orderedBase.length + autoImported.length + creatorPosts.length + automationPosts.length,
   };
 }

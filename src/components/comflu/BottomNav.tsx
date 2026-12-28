@@ -1,96 +1,151 @@
 import React from 'react';
-import { Clapperboard, PlaySquare, ScanLine, ShoppingBag } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Compass,
+  HelpCircle,
+  ScanLine,
+  ShoppingBag,
+  User,
+} from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
-import { BottomTab } from '../../types/commerce';
+
+const SILKY_EASE = [0.22, 1, 0.36, 1] as const;
+
+type MobileDockKey = 'reels' | 'camera' | 'bag' | 'howto' | 'profile';
 
 export const BottomNav: React.FC = () => {
-  const { state, bagCount, setActiveTab } = useComflu();
+  const {
+    state,
+    bagCount,
+    setActiveTab,
+    setHowToUseOpen,
+    setProfileOpen,
+  } = useComflu();
 
-  const tabs: Array<{
-    id: BottomTab;
+  const activeKey: MobileDockKey = state.howToUseOpen
+    ? 'howto'
+    : state.profileOpen
+    ? 'profile'
+    : state.activeTab === 'camera'
+    ? 'camera'
+    : state.activeTab === 'bag'
+    ? 'bag'
+    : 'reels';
+
+  const items: Array<{
+    key: MobileDockKey;
     label: string;
     icon: React.ReactNode;
     badge?: number;
-    highlight?: boolean;
+    onSelect: () => void;
   }> = [
     {
-      id: 'reels',
-      label: 'Feed',
-      icon: <PlaySquare className="h-[20px] w-[20px]" />,
+      key: 'reels',
+      label: 'Keşfet',
+      icon: <Compass className="h-[18px] w-[18px] shrink-0" />,
+      onSelect: () => {
+        setHowToUseOpen(false);
+        setProfileOpen(false);
+        setActiveTab('reels');
+      },
     },
     {
-      id: 'camera',
-      label: 'Scan',
-      icon: <ScanLine className="h-[20px] w-[20px]" />,
-      highlight: true,
+      key: 'camera',
+      label: 'Tara',
+      icon: <ScanLine className="h-[18px] w-[18px] shrink-0" />,
+      onSelect: () => {
+        setHowToUseOpen(false);
+        setProfileOpen(false);
+        setActiveTab('camera');
+      },
     },
     {
-      id: 'post',
-      label: 'Creator Studio',
-      icon: <Clapperboard className="h-[20px] w-[20px]" />,
-    },
-    {
-      id: 'bag',
-      label: 'Saved Bag',
-      icon: <ShoppingBag className="h-[20px] w-[20px]" />,
+      key: 'bag',
+      label: 'Kaydedilenler',
+      icon: <ShoppingBag className="h-[18px] w-[18px] shrink-0" />,
       badge: bagCount,
+      onSelect: () => {
+        setHowToUseOpen(false);
+        setProfileOpen(false);
+        setActiveTab('bag');
+      },
+    },
+    {
+      key: 'howto',
+      label: 'Nasıl',
+      icon: <HelpCircle className="h-[18px] w-[18px] shrink-0" />,
+      onSelect: () => {
+        setProfileOpen(false);
+        setHowToUseOpen(true);
+      },
+    },
+    {
+      key: 'profile',
+      label: 'Profil',
+      icon: <User className="h-[18px] w-[18px] shrink-0" />,
+      onSelect: () => {
+        setHowToUseOpen(false);
+        setProfileOpen(true);
+      },
     },
   ];
 
   return (
-    <nav
-      aria-label="Bottom navigation"
-      className="z-40 shrink-0 border-t border-slate-200/80 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.04)]"
-    >
-      <div className="mx-auto grid h-[64px] max-w-lg grid-cols-4 items-center px-2">
-        {tabs.map((tab) => {
-          const active = state.activeTab === tab.id;
+    <div className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex justify-center px-3 md:hidden">
+      <nav
+        aria-label="Mobil navigasyon"
+        className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-white/12 bg-[#141418]/75 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+      >
+        {items.map((item) => {
+          const active = activeKey === item.key;
           return (
             <button
-              key={tab.id}
+              key={item.key}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={item.onSelect}
+              aria-label={item.label}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 transition-all duration-200 active:scale-95 ${
-                active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-700'
+              className={`relative flex h-11 min-w-[44px] touch-manipulation items-center justify-center rounded-full px-3 text-xs font-semibold transition-colors duration-200 ease-comflu active:scale-[0.96] ${
+                active ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
               }`}
             >
-              {active && !tab.highlight && (
-                <span className="animate-fade-in absolute top-0 h-[2.5px] w-7 rounded-full bg-slate-950" />
+              {active && (
+                <motion.div
+                  layoutId="comflu-mobile-glass-lens"
+                  transition={{ duration: 0.34, ease: SILKY_EASE }}
+                  className="absolute inset-0 rounded-full border border-white/18 bg-gradient-to-b from-white/[0.16] via-[#2563EB]/25 to-white/[0.06] shadow-[0_0_24px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(255,255,255,0.25)]"
+                />
               )}
 
-              <span
-                className={`relative flex items-center justify-center rounded-2xl transition-all duration-200 ${
-                  tab.highlight
-                    ? active
-                      ? 'h-9 w-12 bg-blue-600 text-white shadow-[0_8px_20px_rgba(37,99,235,0.32)]'
-                      : 'h-9 w-12 border border-blue-200/90 bg-blue-50 text-blue-600 hover:border-blue-300 hover:bg-blue-100/80'
-                    : 'h-7 w-7'
-                }`}
-              >
-                {tab.icon}
-                {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-950 px-1 font-mono text-[10px] font-bold tabular-nums text-white shadow-sm">
-                    {tab.badge}
-                  </span>
-                )}
-              </span>
+              <span className="relative z-10 flex items-center gap-1.5">
+                <span className={`relative flex items-center justify-center ${active && item.key === 'camera' ? 'text-[#60A5FA]' : ''}`}>
+                  {item.icon}
+                  {typeof item.badge === 'number' && item.badge > 0 && (
+                    <span className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#2563EB] px-1 font-mono text-[9px] font-bold tabular-nums text-white shadow-sm">
+                      {item.badge}
+                    </span>
+                  )}
+                </span>
 
-              <span
-                className={`whitespace-nowrap text-[10px] font-semibold tracking-tight transition-colors ${
-                  active
-                    ? tab.highlight
-                      ? 'text-blue-600'
-                      : 'text-slate-950'
-                    : 'text-slate-500'
-                }`}
-              >
-                {tab.label}
+                <AnimatePresence initial={false} mode="popLayout">
+                  {active && (
+                    <motion.span
+                      key={`${item.key}-label`}
+                      initial={{ opacity: 0, width: 0 }}
+                      animate={{ opacity: 1, width: 'auto' }}
+                      exit={{ opacity: 0, width: 0 }}
+                      transition={{ duration: 0.28, ease: SILKY_EASE }}
+                      className="overflow-hidden whitespace-nowrap text-[11px] font-semibold tracking-tight text-white"
+                    >
+                      {item.label}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
               </span>
             </button>
           );
         })}
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 };

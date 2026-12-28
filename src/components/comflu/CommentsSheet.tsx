@@ -5,7 +5,7 @@ import { useComflu } from '../../store/ComfluContext';
 
 export const CommentsSheet: React.FC = () => {
   const { state, setCommentsVideoId, addComment, toggleLikeComment } = useComflu();
-  const [author, setAuthor] = useState('Alex');
+  const [author, setAuthor] = useState(state.userProfile?.name || 'Misafir');
   const [text, setText] = useState('');
 
   if (!state.commentsVideoId) return null;
@@ -16,29 +16,29 @@ export const CommentsSheet: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    addComment(video.id, author.trim() || 'Guest', text.trim());
+    addComment(video.id, author.trim() || 'Misafir', text.trim());
     setText('');
   };
 
   return createPortal(
-    <div className="animate-fade-in fixed inset-0 z-[9999] flex items-end justify-center bg-black/55">
+    <div className="animate-fade-in fixed inset-0 z-[9999] flex items-end justify-center bg-black/65">
       <div className="fixed inset-0" onClick={() => setCommentsVideoId(null)} />
 
-      <div className="animate-sheet-rise relative z-10 flex h-[70dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-24px_70px_rgba(15,23,42,0.18)]">
-        <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200" />
+      <div className="animate-sheet-rise relative z-10 flex h-[70dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.1] bg-[#111216] text-white shadow-[0_-24px_80px_rgba(0,0,0,0.75)]">
+        <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/15" />
 
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3">
           <div className="flex items-center gap-2">
-            <MessageCircle className="h-4 w-4 text-blue-600" />
-            <h2 className="font-display text-sm font-bold text-slate-950">
-              Comments ({video.comments.length})
+            <MessageCircle className="h-4 w-4 text-[#3B82F6]" />
+            <h2 className="font-display text-sm font-bold tracking-[-0.02em] text-white">
+              Yorumlar ({video.comments.length})
             </h2>
           </div>
           <button
             type="button"
             onClick={() => setCommentsVideoId(null)}
-            aria-label="Close comments"
-            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:text-slate-950"
+            aria-label="Yorumları kapat"
+            className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.05] text-white/70 transition-all hover:bg-white/[0.12] hover:text-white active:scale-[0.96]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -46,37 +46,37 @@ export const CommentsSheet: React.FC = () => {
 
         <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
           {video.comments.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center text-center text-xs text-slate-500">
-              No comments yet. Ask about sizing, value, or share your review.
+            <div className="flex h-full flex-col items-center justify-center text-center text-xs text-[#9CA3AF]">
+              Henüz yorum yok. Ürün kalitesi veya fiyat hakkında ilk soruyu sen sor.
             </div>
           ) : (
             video.comments.map((comment) => (
               <div
                 key={comment.id}
-                className="rounded-2xl border border-slate-200/80 bg-[#F8FAFC] p-3"
+                className="rounded-2xl border border-white/[0.08] bg-[#16181E] p-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-950 text-[10px] font-bold text-white">
-                      {comment.author.charAt(0)}
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2563EB]/20 text-[10px] font-bold text-[#60A5FA]">
+                      {comment.author.charAt(0).toUpperCase()}
                     </span>
-                    <span className="text-xs font-semibold text-slate-950">{comment.author}</span>
-                    <span className="text-[10px] text-slate-400">{comment.createdAt}</span>
+                    <span className="text-xs font-semibold text-white">{comment.author}</span>
+                    <span className="text-[10px] text-white/40">{comment.createdAt}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => toggleLikeComment(video.id, comment.id)}
                     className={`flex items-center gap-1 text-[11px] transition-colors ${
-                      comment.likedByMe ? 'text-rose-500' : 'text-slate-400 hover:text-slate-700'
+                      comment.likedByMe ? 'text-rose-400' : 'text-white/45 hover:text-white'
                     }`}
                   >
                     <Heart
-                      className={`h-3 w-3 ${comment.likedByMe ? 'fill-rose-500' : ''}`}
+                      className={`h-3 w-3 ${comment.likedByMe ? 'fill-rose-400' : ''}`}
                     />
                     <span className="font-mono tabular-nums">{comment.likes}</span>
                   </button>
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-700">{comment.text}</p>
+                <p className="mt-2 text-xs leading-relaxed text-white/80">{comment.text}</p>
               </div>
             ))
           )}
@@ -84,28 +84,28 @@ export const CommentsSheet: React.FC = () => {
 
         <form
           onSubmit={handleSubmit}
-          className="space-y-2 border-t border-slate-100 bg-white px-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3.5"
+          className="space-y-2 border-t border-white/[0.08] bg-[#0B0C0F] px-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3.5"
         >
           <input
             type="text"
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
-            placeholder="Your name"
-            className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-[11px] text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
+            placeholder="Adın"
+            className="h-9 w-full rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 text-[11px] text-white placeholder:text-white/35 outline-none focus:border-[#3B82F6]"
           />
           <div className="flex items-center gap-2">
             <input
               type="text"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Write a comment..."
-              className="h-11 min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white"
+              placeholder="Yorum yaz..."
+              className="h-11 min-h-[44px] flex-1 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 text-xs text-white placeholder:text-white/35 outline-none focus:border-[#3B82F6]"
             />
             <button
               type="submit"
               disabled={!text.trim()}
-              aria-label="Send comment"
-              className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-slate-950 text-white transition-all hover:bg-blue-600 active:scale-95 disabled:opacity-40"
+              aria-label="Yorum gönder"
+              className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white transition-all hover:bg-[#3B82F6] active:scale-[0.95] disabled:opacity-40"
             >
               <Send className="h-3.5 w-3.5" />
             </button>

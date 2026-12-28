@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronUp, ChevronDown, RefreshCw, PlusCircle, Sparkles } from 'lucide-react';
+import { ChevronUp, ChevronDown, PlusCircle, Sparkles } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
-import { CategoryFilter, VideoPost } from '../../types/commerce';
+import { VideoPost } from '../../types/commerce';
 import { VideoSlide } from './VideoSlide';
 import { ProductBottomSheet } from './ProductBottomSheet';
-
-const CATEGORIES: CategoryFilter[] = ['All', 'Tech', 'Gadgets', 'Beauty', 'Fashion'];
+import { DesktopPricePanel } from './DesktopPricePanel';
 
 interface InfiniteSlideEntry {
   instanceKey: string;
@@ -32,12 +31,11 @@ export const VideoFeedStage: React.FC = () => {
     state,
     filteredVideos,
     activeVideo,
-    isSyncingFeed,
-    syncFeed,
     setActiveCategory,
     setActiveVideo,
     setActiveTab,
   } = useComflu();
+
   const baseVideos = filteredVideos;
   const currentReel = activeVideo ?? baseVideos[0] ?? state.videos[0] ?? null;
 
@@ -52,7 +50,7 @@ export const VideoFeedStage: React.FC = () => {
     [state.activeCategory, baseVideos]
   );
 
-  // Reset / initialize first cycle + buffer second cycle whenever base list or category changes
+  // Initialize first cycle + buffer second cycle whenever base list or category changes
   useEffect(() => {
     if (baseVideos.length === 0) {
       setInfiniteSlides([]);
@@ -82,13 +80,15 @@ export const VideoFeedStage: React.FC = () => {
     if (matchingFirst) {
       setActiveInstanceKey(matchingFirst.instanceKey);
     }
+    if (containerRef.current) {
+      containerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, [baseSignature]);
 
   const appendInfiniteCycle = useCallback(() => {
     if (baseVideos.length === 0) return;
     setInfiniteSlides((prev) => {
-      const nextCycleIdx =
-        prev.length > 0 ? prev[prev.length - 1].cycleIndex + 1 : 0;
+      const nextCycleIdx = prev.length > 0 ? prev[prev.length - 1].cycleIndex + 1 : 0;
       const lastId = prev[prev.length - 1]?.video.id;
       const shuffled = createShuffledCycle(baseVideos, lastId);
       const nextEntries: InfiniteSlideEntry[] = shuffled.map((video, idx) => ({
@@ -110,7 +110,7 @@ export const VideoFeedStage: React.FC = () => {
   const baseActiveDotIndex =
     baseVideos.length > 0 ? activeSlideIndex % baseVideos.length : 0;
 
-  // IntersectionObserver (threshold: 0.5) picking the most visible Reel & appending endless cycle
+  // IntersectionObserver picking the most visible Reel & appending endless cycle
   useEffect(() => {
     const container = containerRef.current;
     if (!container || infiniteSlides.length === 0) return;
@@ -149,7 +149,7 @@ export const VideoFeedStage: React.FC = () => {
     return () => observer.disconnect();
   }, [infiniteSlides, setActiveVideo, appendInfiniteCycle, currentReel]);
 
-  // Keep programmatic video jump ("Open in Feed", category reset, studio publish) in sync
+  // Keep programmatic video jump in sync
   const lastSyncedVideoId = useRef<string>(state.activeVideoId);
   useEffect(() => {
     if (state.activeVideoId && state.activeVideoId !== lastSyncedVideoId.current) {
@@ -190,6 +190,9 @@ export const VideoFeedStage: React.FC = () => {
       if (
         state.activeTab !== 'reels' ||
         state.commentsVideoId ||
+        state.welcomeOpen ||
+        state.howToUseOpen ||
+        state.profileOpen ||
         state.introModalOpen ||
         state.aboutModalOpen ||
         state.waitlistModal.open
@@ -212,83 +215,42 @@ export const VideoFeedStage: React.FC = () => {
     scrollToSlideIndex,
     state.activeTab,
     state.commentsVideoId,
+    state.welcomeOpen,
+    state.howToUseOpen,
+    state.profileOpen,
     state.introModalOpen,
     state.aboutModalOpen,
     state.waitlistModal.open,
   ]);
 
   return (
-    <div className="relative h-[100dvh] min-h-[100dvh] w-full shrink-0 overflow-hidden bg-[#F8FAFC]">
-      {/* Pure-White Category Filter Bar + Sync New Videos pinned cleanly below TopHeader */}
-      <div className="absolute inset-x-0 top-14 z-20 shrink-0 border-b border-slate-100 bg-white/95 px-3 py-2">
-        <div className="no-scrollbar mx-auto flex max-w-3xl items-center justify-between gap-2 overflow-x-auto">
-          <div className="flex items-center gap-1.5">
-            {CATEGORIES.map((category) => {
-              const active = state.activeCategory === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() => {
-                    setActiveCategory(category);
-                    if (containerRef.current) {
-                      containerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-                    }
-                  }}
-                  className={`shrink-0 touch-manipulation rounded-xl px-3 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 ${
-                    active
-                      ? 'bg-slate-950 text-white shadow-xs'
-                      : 'bg-slate-100/90 text-slate-600 hover:bg-slate-200/80 hover:text-slate-950'
-                  }`}
-                >
-                  {category}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => syncFeed()}
-            disabled={isSyncingFeed}
-            aria-label="Sync New Videos"
-            className="inline-flex shrink-0 touch-manipulation items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:text-blue-600 active:scale-95 disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3 w-3 text-blue-600 ${isSyncingFeed ? 'animate-spin' : ''}`} />
-            <span className="whitespace-nowrap">
-              {isSyncingFeed ? 'Syncing...' : 'Sync New Videos'}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Infinite Vertical Scroll-Snap Discovery Stage locked strictly to 100dvh */}
-      <div className="relative h-[100dvh] min-h-[100dvh] w-full shrink-0 overflow-hidden">
+    <div className="relative flex h-[100dvh] min-h-[100dvh] w-full shrink-0 items-center justify-center gap-6 overflow-hidden bg-[#070709] md:px-4">
+      {/* Centered Infinite Vertical Scroll-Snap Discovery Stage locked strictly to 100dvh */}
+      <div className="relative h-[100dvh] min-h-[100dvh] w-full max-w-[520px] shrink-0 overflow-hidden">
         {baseVideos.length === 0 ? (
           <div className="flex h-[100dvh] min-h-[100dvh] w-full items-center justify-center p-6 pt-28 pb-24">
-            <div className="w-full max-w-sm rounded-3xl border border-slate-200/90 bg-white p-6 text-center shadow-[0_14px_40px_rgba(15,23,42,0.06)]">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+            <div className="w-full max-w-sm rounded-3xl border border-white/[0.09] bg-[#111216] p-6 text-center shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2563EB]/20 text-[#3B82F6]">
                 <Sparkles className="h-5 w-5" />
               </div>
-              <h2 className="mt-3 font-display text-base font-bold text-slate-950">
-                No {state.activeCategory} videos yet
+              <h2 className="mt-3 font-display text-base font-bold text-white">
+                Bu kategoride henüz video yok
               </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                Sync verified Reels or paste {state.activeCategory} Shorts links directly inside
-                Creator Studio.
+              <p className="mt-1.5 text-xs leading-relaxed text-[#9CA3AF]">
+                Tüm videoları keşfet veya Creator Studio üzerinden yeni Reels ekle.
               </p>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 <button
                   type="button"
                   onClick={() => setActiveCategory('All')}
-                  className="h-10 flex-1 touch-manipulation rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50"
+                  className="h-10 flex-1 touch-manipulation rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-white transition-all ease-comflu hover:bg-white/[0.08] active:scale-[0.96]"
                 >
-                  View All Videos
+                  Tüm Videolar
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('post')}
-                  className="flex h-10 flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600"
+                  className="flex h-10 flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#070709] transition-all ease-comflu hover:bg-zinc-100 active:scale-[0.96]"
                 >
                   <PlusCircle className="h-3.5 w-3.5" />
                   <span>Creator Studio</span>
@@ -321,49 +283,52 @@ export const VideoFeedStage: React.FC = () => {
             ))}
           </div>
         )}
-
-        {/* Floating Desktop/Tablet Vertical Navigation Controls */}
-        {baseVideos.length > 1 && (
-          <div className="absolute right-4 top-1/2 z-20 hidden -translate-y-1/2 flex-col items-center gap-2 md:flex">
-            <button
-              type="button"
-              onClick={() => scrollToSlideIndex(Math.max(0, activeSlideIndex - 1))}
-              disabled={activeSlideIndex <= 0}
-              aria-label="Previous video"
-              className="flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-slate-700 shadow-sm transition-all duration-200 hover:border-slate-300 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-30"
-            >
-              <ChevronUp className="h-4 w-4" />
-            </button>
-
-            <div className="flex flex-col items-center gap-1 py-1">
-              {baseVideos.map((v, idx) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => scrollToSlideIndex(idx)}
-                  aria-label={`Video ${idx + 1}`}
-                  className={`touch-manipulation rounded-full transition-all duration-300 ${
-                    idx === baseActiveDotIndex
-                      ? 'h-4 w-1.5 bg-slate-950'
-                      : 'h-1.5 w-1.5 bg-slate-300 hover:bg-slate-400'
-                  }`}
-                />
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                scrollToSlideIndex(Math.min(infiniteSlides.length - 1, activeSlideIndex + 1))
-              }
-              aria-label="Next video"
-              className="flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-slate-700 shadow-sm transition-all duration-200 hover:border-slate-300 hover:text-slate-950 active:scale-95"
-            >
-              <ChevronDown className="h-4 w-4" />
-            </button>
-          </div>
-        )}
       </div>
+
+      {/* Wide Desktop Live Price Analysis Side Panel (xl+, never shrinks 9:16 Reels) */}
+      <DesktopPricePanel />
+
+      {/* Floating Desktop/Tablet Vertical Navigation Controls */}
+      {baseVideos.length > 1 && (
+        <div className="fixed right-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center gap-2 md:flex">
+          <button
+            type="button"
+            onClick={() => scrollToSlideIndex(Math.max(0, activeSlideIndex - 1))}
+            disabled={activeSlideIndex <= 0}
+            aria-label="Önceki video"
+            className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-white/[0.1] bg-[#111216]/90 text-[#9CA3AF] shadow-lg transition-all duration-200 ease-comflu hover:border-white/25 hover:text-white active:scale-[0.96] disabled:pointer-events-none disabled:opacity-30"
+          >
+            <ChevronUp className="h-4 w-4" />
+          </button>
+
+          <div className="flex flex-col items-center gap-1.5 py-1">
+            {baseVideos.map((v, idx) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => scrollToSlideIndex(idx)}
+                aria-label={`Video ${idx + 1}`}
+                className={`touch-manipulation rounded-full transition-all duration-300 ease-comflu ${
+                  idx === baseActiveDotIndex
+                    ? 'h-5 w-1.5 bg-[#3B82F6] shadow-[0_0_10px_#3B82F6]'
+                    : 'h-1.5 w-1.5 bg-white/25 hover:bg-white/45'
+                }`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              scrollToSlideIndex(Math.min(infiniteSlides.length - 1, activeSlideIndex + 1))
+            }
+            aria-label="Sonraki video"
+            className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-white/[0.1] bg-[#111216]/90 text-[#9CA3AF] shadow-lg transition-all duration-200 ease-comflu hover:border-white/25 hover:text-white active:scale-[0.96]"
+          >
+            <ChevronDown className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Portaled z-[9999] Price Analysis Overlay (renders cleanly in document.body) */}
       <ProductBottomSheet />

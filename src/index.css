@@ -1,9 +1,10 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Outfit", system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --ease-comflu: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
@@ -16,11 +17,18 @@
   #root {
     height: 100%;
     width: 100%;
-    background-color: #ffffff;
-    color: #0f172a;
-    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+    background-color: #070709;
+    color: #ffffff;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
     overflow: hidden;
     overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    letter-spacing: -0.03em;
   }
 }
 
@@ -43,15 +51,43 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.14);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.24);
+  background: rgba(255, 255, 255, 0.28);
 }
 
-/* Comflu Sleek Optical & Micro-Interaction Motion System */
+/* Comflu Obsidian + Electric Sapphire Silky Motion System */
+.ease-comflu {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.14) 48%,
+    transparent 75%
+  );
+  transform: translateX(-120%);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  transform: translateX(120%);
+}
+
 @keyframes aperture-contract {
   0% {
     transform: translate(-50%, -50%) scale(2.05) rotate(-32deg);
@@ -117,18 +153,18 @@
 
 @keyframes sheet-rise {
   0% {
-    transform: translateY(34px);
+    transform: translateY(28px) scale(0.985);
     opacity: 0;
   }
   100% {
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
     opacity: 1;
   }
 }
 
 @keyframes card-enter {
   0% {
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(10px) scale(0.985);
     opacity: 0;
   }
   100% {
@@ -167,7 +203,31 @@
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-3px);
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes horizon-breathe {
+  0%,
+  100% {
+    opacity: 0.84;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.03);
+  }
+}
+
+@keyframes swipe-up-cue {
+  0%,
+  100% {
+    transform: translateY(4px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateY(-6px);
+    opacity: 1;
   }
 }
 
@@ -183,11 +243,11 @@
 }
 
 .animate-aperture-contract {
-  animation: aperture-contract 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: aperture-contract 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-aperture-ripple {
-  animation: aperture-ripple 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: aperture-ripple 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-reticle-orbit {
@@ -195,23 +255,23 @@
 }
 
 .animate-reticle-breathe {
-  animation: reticle-breathe 2.8s ease-in-out infinite;
+  animation: reticle-breathe 2.6s ease-in-out infinite;
 }
 
 .animate-scan-beam {
-  animation: scan-beam 1.75s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: scan-beam 1.65s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 .animate-sheet-rise {
-  animation: sheet-rise 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sheet-rise 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-card-enter {
-  animation: card-enter 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: card-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-fade-in {
-  animation: fade-in 220ms ease-out forwards;
+  animation: fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-pulse-ring {
@@ -222,21 +282,29 @@
   animation: float-gentle 3.4s ease-in-out infinite;
 }
 
+.animate-horizon-breathe {
+  animation: horizon-breathe 5.5s ease-in-out infinite;
+}
+
+.animate-swipe-up {
+  animation: swipe-up-cue 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 .animate-tap-pulse {
-  animation: tap-pulse 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tap-pulse 250ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .stagger-1 {
-  animation-delay: 45ms;
+  animation-delay: 40ms;
 }
 .stagger-2 {
-  animation-delay: 95ms;
+  animation-delay: 85ms;
 }
 .stagger-3 {
-  animation-delay: 145ms;
+  animation-delay: 130ms;
 }
 .stagger-4 {
-  animation-delay: 195ms;
+  animation-delay: 175ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -250,6 +318,8 @@
   .animate-fade-in,
   .animate-pulse-ring,
   .animate-float-gentle,
+  .animate-horizon-breathe,
+  .animate-swipe-up,
   .animate-tap-pulse {
     animation: none !important;
   }

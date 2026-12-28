@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ComfluProvider, useComflu } from './store/ComfluContext';
 import { TopHeader } from './components/comflu/TopHeader';
+import { DesktopSidebar } from './components/comflu/DesktopSidebar';
 import { VideoFeedStage } from './components/comflu/VideoFeedStage';
 import { CameraScannerView } from './components/comflu/CameraScannerView';
 import { CreatorStudioView } from './components/comflu/CreatorStudioView';
@@ -11,44 +12,70 @@ import { ComfluIntroModal } from './components/comflu/ComfluIntroModal';
 import { AboutUsModal } from './components/comflu/AboutUsModal';
 import { WaitlistModal } from './components/comflu/WaitlistModal';
 import { ToastStack } from './components/comflu/ToastStack';
-import { FooterBar } from './components/comflu/FooterBar';
-import { LegalOnboardingModal } from './components/comflu/LegalOnboardingModal';
 import { LegalReaderModal } from './components/comflu/LegalReaderModal';
+import { WelcomeAuthOverlay } from './components/comflu/WelcomeAuthOverlay';
+import { HowToUseModal } from './components/comflu/HowToUseModal';
+import { ProfileModal } from './components/comflu/ProfileModal';
 import { ErrorBoundary } from './components/comflu/ErrorBoundary';
+import { AdminAutomationView } from './components/comflu/AdminAutomationView';
 
 const ComfluAppShell: React.FC = () => {
   const { state } = useComflu();
   const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
+  const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.innerWidth >= 1024;
+  });
 
   return (
-    <div className="relative h-[100dvh] min-h-[100dvh] w-full overflow-hidden overflow-x-hidden bg-white text-slate-900">
-      {/* Sleek Pure-White Top Navigation Bar pinned above stage */}
-      <div className="absolute inset-x-0 top-0 z-30">
+    <div className="relative h-[100dvh] min-h-[100dvh] w-full overflow-hidden overflow-x-hidden bg-[#070709] text-white">
+      {/* Subtle Ambient Obsidian Radial Depth */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 opacity-60"
+        style={{
+          background:
+            'radial-gradient(ellipse 65% 45% at 50% -10%, rgba(37, 99, 235, 0.14), transparent 70%)',
+        }}
+      />
+
+      {/* Mobile-Only Sleek Top Navigation Bar */}
+      <div className="absolute inset-x-0 top-0 z-30 md:hidden">
         <TopHeader />
       </div>
 
+      {/* Tablet & Desktop Floating Expanding Glass Sidebar */}
+      <DesktopSidebar
+        expanded={sidebarExpanded}
+        onToggleExpanded={() => setSidebarExpanded((prev) => !prev)}
+        onOpenDocument={setLegalDoc}
+      />
+
       {/* Main Stage locked to 100dvh so Reels never shrink or lose scroll position */}
-      <main className="relative h-[100dvh] min-h-[100dvh] w-full shrink-0 overflow-hidden bg-white">
+      <main
+        className={`relative z-10 h-[100dvh] min-h-[100dvh] w-full shrink-0 overflow-hidden transition-[padding] duration-300 ease-comflu ${
+          sidebarExpanded ? 'md:pl-[268px]' : 'md:pl-[92px]'
+        }`}
+      >
         {state.activeTab === 'post' ? <CreatorStudioView /> : <VideoFeedStage />}
         {state.activeTab === 'camera' && <CameraScannerView />}
         {state.activeTab === 'bag' && <BagView />}
       </main>
 
-      {/* Bottom Tab Navigation Bar & Legal Footer pinned cleanly at bottom */}
-      <div className="absolute inset-x-0 bottom-0 z-30">
-        <BottomNav />
-        <FooterBar onOpenDocument={setLegalDoc} />
-      </div>
+      {/* Mobile Liquid Glass Floating Bottom Dock */}
+      <BottomNav />
 
-      {/* Modals, Sheets & Toast Feedback */}
+      {/* Portaled Modals, Sheets, Onboarding & Toast Feedback (all outside Reels DOM tree) */}
       <CommentsSheet />
       <ComfluIntroModal />
       <AboutUsModal onOpenDocument={setLegalDoc} />
       <WaitlistModal />
+      <ProfileModal onOpenDocument={setLegalDoc} />
+      <HowToUseModal />
+      <WelcomeAuthOverlay onOpenDocument={setLegalDoc} />
       <ToastStack />
 
-      {/* First-Visit Mandatory Legal Gate & Full Document Reader */}
-      <LegalOnboardingModal onOpenDocument={setLegalDoc} />
+      {/* Full Legal Document Reader (Portaled above Welcome & Profile) */}
       <LegalReaderModal
         activeDoc={legalDoc}
         onSelectDoc={setLegalDoc}
@@ -59,6 +86,18 @@ const ComfluAppShell: React.FC = () => {
 };
 
 export default function App() {
+  const isAdminAutomationRoute =
+    typeof window !== 'undefined' &&
+    window.location.pathname.replace(/\/+$/, '') === '/admin-automation';
+
+  if (isAdminAutomationRoute) {
+    return (
+      <ErrorBoundary>
+        <AdminAutomationView />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <ComfluProvider>

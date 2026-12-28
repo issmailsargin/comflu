@@ -53,30 +53,30 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
 
   const stockBadgeStyles =
     stockStatus === 'In Stock'
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+      ? 'border-emerald-500/25 bg-emerald-500/15 text-emerald-300'
       : stockStatus === 'Low Stock'
-      ? 'bg-amber-50 text-amber-800 border-amber-200/80'
-      : 'bg-slate-100 text-slate-600 border-slate-200';
+      ? 'border-amber-500/25 bg-amber-500/15 text-amber-300'
+      : 'border-white/10 bg-white/5 text-white/45';
 
   return (
     <article
-      className={`animate-card-enter ${staggerClass} rounded-2xl border p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xs ${
+      className={`animate-card-enter ${staggerClass} ease-comflu rounded-2xl border p-3.5 transition-all duration-200 hover:-translate-y-0.5 ${
         isBestPrice && !isOutOfStock
-          ? 'border-emerald-200 bg-emerald-50/40'
+          ? 'border-emerald-500/35 bg-emerald-500/[0.06]'
           : isSimilarMatch
-          ? 'border-blue-100 bg-blue-50/35'
-          : 'border-slate-200/90 bg-white'
-      } ${isOutOfStock ? 'opacity-70' : ''}`}
+          ? 'border-[#3B82F6]/30 bg-[#2563EB]/[0.07]'
+          : 'border-white/[0.08] bg-[#16181E] hover:border-white/[0.16]'
+      } ${isOutOfStock ? 'opacity-65' : ''}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           {/* Store + Badges Row */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-display text-sm font-bold text-slate-950">{store}</span>
+            <span className="font-display text-sm font-bold text-white">{store}</span>
 
             {isBestPrice && !isOutOfStock && (
-              <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                Best Price
+              <span className="rounded-md bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-[#070709]">
+                En İyi Fiyat
               </span>
             )}
 
@@ -87,61 +87,61 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
             </span>
 
             {savingsPercent >= 5 && (
-              <span className="rounded-md bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-blue-700">
-                {savingsPercent}% less
+              <span className="rounded-md border border-[#3B82F6]/25 bg-[#2563EB]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#60A5FA]">
+                %{savingsPercent} daha uygun
               </span>
             )}
 
             {isSponsored && (
-              <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                Sponsored
+              <span className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-[#9CA3AF]">
+                Sponsorlu
               </span>
             )}
 
             {isAffiliate && !isSponsored && (
-              <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                Affiliate
+              <span className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-[#9CA3AF]">
+                İş Ortağı
               </span>
             )}
           </div>
 
           {title && (
-            <h3 className="mt-1 line-clamp-2 text-sm font-bold leading-snug text-slate-950">
+            <h3 className="mt-1 line-clamp-2 text-sm font-bold leading-snug text-white">
               {title}
             </h3>
           )}
 
           {subtitle && (
-            <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{subtitle}</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#9CA3AF]">{subtitle}</p>
           )}
 
           {/* Shipping & Seller Trust Meta */}
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600">
-            <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-              <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-600" />
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#9CA3AF]">
+            <span className="inline-flex items-center gap-1 font-medium text-white/85">
+              <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-400" />
               <span className="font-mono tabular-nums">{sellerTrustScore}%</span>
-              <span>Trust</span>
+              <span>Güven</span>
               {sellerName ? ` (${sellerName})` : ''}
             </span>
 
             {typeof rating === 'number' && (
               <>
-                <span className="text-slate-300" aria-hidden="true">
+                <span className="text-white/20" aria-hidden="true">
                   ·
                 </span>
-                <span className="inline-flex items-center gap-0.5">
+                <span className="inline-flex items-center gap-0.5 text-white/80">
                   <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
                   <span className="font-mono tabular-nums">{rating.toFixed(1)}</span>
                 </span>
               </>
             )}
 
-            <span className="text-slate-300" aria-hidden="true">
+            <span className="text-white/20" aria-hidden="true">
               ·
             </span>
 
             <span className="inline-flex items-center gap-1">
-              <Truck className="h-3 w-3 shrink-0 text-slate-400" />
+              <Truck className="h-3 w-3 shrink-0 text-white/40" />
               <span>{deliveryEstimate}</span>
             </span>
           </div>
@@ -149,30 +149,30 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
 
         {/* Right: Total Price */}
         <div className="shrink-0 text-right">
-          <span className="block font-mono text-base font-bold tabular-nums text-slate-950">
+          <span className="block font-mono text-base font-bold tabular-nums text-white">
             {formatUSD(totalPrice)}
           </span>
-          <span className="block text-[10px] font-medium text-slate-500">
-            {shippingCost === 0 ? 'Free shipping' : `+${formatUSD(shippingCost)} shipping`}
+          <span className="block text-[10px] font-medium text-[#9CA3AF]">
+            {shippingCost === 0 ? 'Ücretsiz kargo' : `+${formatUSD(shippingCost)} kargo`}
           </span>
         </div>
       </div>
 
       {/* Compact Actions */}
-      <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
+      <div className="mt-3 flex items-center justify-end gap-2 border-t border-white/[0.07] pt-2.5">
         {onSaveToBag && (
           <button
             type="button"
             disabled={isOutOfStock}
             onClick={onSaveToBag}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`ease-comflu inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-45 ${
               inBag
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                : 'border-white/[0.1] bg-white/[0.04] text-white/85 hover:bg-white/[0.1]'
             }`}
           >
             {inBag ? <Check className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}
-            <span>{inBag ? 'Saved' : 'Add to Bag'}</span>
+            <span>{inBag ? 'Kaydedildi' : 'Kaydet'}</span>
           </button>
         )}
 
@@ -188,15 +188,15 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
               onStoreClick?.();
             }
           }}
-          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all active:scale-95 ${
+          className={`ease-comflu inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all active:scale-[0.96] ${
             isOutOfStock
-              ? 'cursor-not-allowed bg-slate-100 text-slate-400'
+              ? 'cursor-not-allowed bg-white/5 text-white/35'
               : isBestPrice
-              ? 'bg-slate-950 text-white hover:bg-blue-600'
-              : 'border border-slate-200 bg-slate-50 text-slate-900 hover:border-slate-300 hover:bg-slate-100'
+              ? 'btn-sheen bg-white text-[#070709] hover:bg-[#3B82F6] hover:text-white'
+              : 'border border-white/[0.12] bg-white/[0.06] text-white hover:bg-white/[0.14]'
           }`}
         >
-          <span>{isOutOfStock ? 'Unavailable' : 'Go to Store'}</span>
+          <span>{isOutOfStock ? 'Stokta Yok' : 'Mağazaya Git'}</span>
           {!isOutOfStock && <ExternalLink className="h-3 w-3" />}
         </a>
       </div>

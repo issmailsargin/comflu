@@ -9,6 +9,16 @@ import {
   runVisualProductSearch,
 } from './src/server/visualIntelligence.js';
 import scanHandler from './api/scan.js';
+import {
+  AutomationStatus,
+  bulkIngestReels,
+  deleteAutomationReel,
+  getAutomationStorageMode,
+  getPublishedAutomationReels,
+  listAutomationReels,
+  publishAutomationReels,
+  verifyAutomationApiKey,
+} from './src/server/automationStore.js';
 
 dotenv.config();
 
@@ -24,13 +34,112 @@ function getGenAI(): GoogleGenAI | null {
   return getServerGenAI();
 }
 
-// Health check
-app.get('/api/health', (req, res) => {
+// Health check (VAIO 60s uptime monitor)
+app.get('/api/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'ok',
-    service: 'Comflu Intelligence Engine',
-    geminiConfigured: !!getGenAI(),
-    timestamp: new Date().toISOString()
+    service: 'comflu',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Strict x-api-key Security Middleware for all /api/automation/* endpoints
+app.use('/api/automation', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  const auth = verifyAutomationApiKey(req);
+  if (!auth.authorized) {
+    return res.status(401).json({
+      success: false,
+      error: auth.reason || 'Unauthorized',
+    });
+  }
+  next();
+});
+
+// POST /api/automation/bulk-ingest (max 100 items, sourceId deduplication)
+app.post('/api/automation/bulk-ingest', async (req, res) => {
+  try {
+    const body = req.body;
+    const rawItems = Array.isArray(body)
+      ? body
+      : Array.isArray(body?.items)
+      ? body.items
+      : Array.isArray(body?.reels)
+      ? body.reels
+      : null;
+
+    if (!rawItems) {
+      return res.status(400).json({
+        success: false,
+        error: 'Request body must be an array or contain an "items" array (max 100 items).',
+      });
+    }
+
+    if (rawItems.length > 100) {
+      return res.status(400).json({
+        success: false,
+        error: `Batch limit exceeded (${rawItems.length}/100). Send at most 100 items per request.`,
+      });
+    }
+
+    const result = await bulkIngestReels(rawItems);
+    return res.status(result.success ? 200 : 400).json(result);
+  } catch (err: any) {
+    console.error('Express /api/automation/bulk-ingest error:', err?.message || err);
+    return res.status(400).json({ success: false, error: 'Invalid JSON payload.' });
+  }
+});
+
+// GET /api/automation/items & DELETE /api/automation/items
+app.get('/api/automation/items', async (req, res) => {
+  const rawStatus = String(req.query?.status || '').trim();
+  const statusFilter: AutomationStatus | undefined =
+    rawStatus === 'published' || rawStatus === 'pending_review' ? rawStatus : undefined;
+  const items = await listAutomationReels(statusFilter);
+  return res.json({
+    success: true,
+    items,
+    storageMode: getAutomationStorageMode(),
+  });
+});
+
+app.delete('/api/automation/items', async (req, res) => {
+  const id = String(req.query?.id || req.body?.id || '').trim();
+  if (!id) {
+    return res.status(400).json({ success: false, error: 'Missing item id.' });
+  }
+  const deleted = await deleteAutomationReel(id);
+  if (!deleted) {
+    return res.status(404).json({ success: false, error: 'Automation item not found.' });
+  }
+  return res.json({ success: true, deletedId: id });
+});
+
+// POST /api/automation/publish
+app.post('/api/automation/publish', async (req, res) => {
+  const publishAll = Boolean(req.body?.publishAll);
+  const ids = Array.isArray(req.body?.ids)
+    ? req.body.ids.map((id: unknown) => String(id).trim()).filter(Boolean)
+    : req.body?.id
+    ? [String(req.body.id).trim()]
+    : [];
+
+  if (!publishAll && ids.length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'Provide "id", "ids", or "publishAll: true".',
+    });
+  }
+
+  const result = await publishAutomationReels({ publishAll, ids });
+  return res.json({
+    success: true,
+    updatedCount: result.updatedCount,
+    items: result.items,
   });
 });
 
@@ -450,8 +559,8 @@ app.post('/api/user/price-alerts', (req, res) => {
   });
 });
 
-// GET /api/reels - Return curated & user-uploaded reels feed with real-time comments and like states
-app.get('/api/reels', (req, res) => {
+// GET /api/reels - Return curated, published automation & user-uploaded reels feed
+app.get('/api/reels', async (req, res) => {
   const currentUserId = currentActiveUserId;
   const userLikes = currentUserId ? (userLikedReelsStore.get(currentUserId) || new Set()) : new Set();
 
@@ -466,9 +575,12 @@ app.get('/api/reels', (req, res) => {
     };
   });
 
+  const automationReels = await getPublishedAutomationReels();
+
   res.json({
     success: true,
     reels: formattedReels,
+    automationReels,
   });
 });
 
