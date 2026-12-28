@@ -1,4 +1,3 @@
-import { VERIFIED_SHORTS_FEED } from '../data/realVideoFeed';
 import { MEDIA_ASSETS } from '../data/mediaAssets';
 import {
   CreatorPublishedVideo,
@@ -8,12 +7,21 @@ import {
   VideoPost,
 } from '../types/commerce';
 import {
+  canonicalizeProductTitle,
+  enforceRealisticUSDPrice,
+  formatMatchTypeTR,
+  formatUSD,
   generateBudgetAlternatives,
   generateStoreOffersForPrice,
   parsePriceString,
   parseTrustScoreOutOf10,
 } from '../utils/pricing';
 import { getYouTubeThumbnailUrl } from '../utils/youtube';
+import {
+  fetchScalableYouTubeFeed,
+  getCuratedFallbackPosts,
+  isYouTubeVideoBroken,
+} from './youtubeFeedService';
 
 export const CREATOR_VIDEOS_STORAGE_KEY = 'comflu_creator_videos_v2';
 
@@ -69,24 +77,19 @@ export function getDefaultPosterForCategory(category: ReelCategory): string {
 export function getDefaultPriceForCategory(category: ReelCategory, seed = 0): number {
   switch (category) {
     case 'Beauty':
-      return 38 + (seed % 3) * 12;
+      return 42 + (seed % 3) * 14;
     case 'Fashion':
-      return 98 + (seed % 3) * 24;
+      return 115 + (seed % 3) * 20;
     case 'Tech':
-      return 169 + (seed % 3) * 45;
+      return 299 + (seed % 3) * 50;
     case 'Gadgets':
     default:
-      return 64 + (seed % 3) * 25;
+      return 89 + (seed % 3) * 30;
   }
 }
 
 export function cleanProductTitle(rawTitle: string): string {
-  return rawTitle
-    .replace(/#shorts?/gi, '')
-    .replace(/#viral\w*/gi, '')
-    .replace(/#unboxing\w*/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return canonicalizeProductTitle(rawTitle);
 }
 
 export function parseFilenameToProductMeta(filePathOrName: string): {
@@ -98,7 +101,7 @@ export function parseFilenameToProductMeta(filePathOrName: string): {
     filePathOrName
       .split('/')
       .pop()
-      ?.replace(/\.mp4(\?.*)?$/i, '') || 'Featured Product';
+      ?.replace(/\.mp4(\?.*)?$/i, '') || 'Öne Çıkan Ürün';
 
   const cleaned = baseName
     .replace(/[_-]+/g, ' ')
@@ -113,9 +116,9 @@ export function parseFilenameToProductMeta(filePathOrName: string): {
       return word.charAt(0).toUpperCase() + word.slice(1);
     });
 
-  const productName = words.join(' ') || 'Featured Product';
+  const productName = canonicalizeProductTitle(words.join(' ') || 'Öne Çıkan Ürün');
   const category = inferCategoryFromFilename(cleaned);
-  const caption = `Live look at ${productName} with verified Amazon, Best Buy, and Walmart pricing.`;
+  const caption = `${productName} için doğrulanmış Amazon, Best Buy ve Walmart USD fiyat karşılaştırması.`;
 
   return { productName, caption, category };
 }
@@ -128,9 +131,13 @@ export function buildAutoImportedReelPosts(): VideoPost[] {
     const { productName, caption, category } = parseFilenameToProductMeta(filePath);
     const id = `local-reel-${idx + 1}`;
     const prodId = `prod-${id}`;
-    const basePrice = getDefaultPriceForCategory(category, idx);
+    const basePrice = enforceRealisticUSDPrice(
+      productName,
+      getDefaultPriceForCategory(category, idx),
+      category
+    );
     const posterUrl = getDefaultPosterForCategory(category);
-    const brand = productName.split(/\s+/)[0] || 'Featured';
+    const brand = productName.split(/\s+/)[0] || 'Comflu';
     const nowIso = new Date().toISOString();
 
     const offers = generateStoreOffersForPrice(
@@ -160,18 +167,18 @@ export function buildAutoImportedReelPosts(): VideoPost[] {
       duration: 24,
       viewsCount: 24800 + idx * 9100,
       likesCount: 1840 + idx * 420,
-      createdAt: 'Local MP4',
+      createdAt: 'Yerel Video',
       isAutoImportedReel: true,
       trustScoreLabel: '9.6/10',
       comments: [
         {
           id: `cmt-${id}-1`,
-          author: 'Alex Morgan',
-          handle: '@alexm',
-          text: `Compared ${productName} across Amazon, Best Buy, and Walmart — saved $${Math.round(
-            basePrice * 0.09
-          )}.`,
-          createdAt: 'Just now',
+          author: 'Mert Kaya',
+          handle: '@mertk',
+          text: `${productName} fiyatını Amazon, Best Buy ve Walmart arasında karşılaştırdım — ${formatUSD(
+            Math.round(basePrice * 0.09)
+          )} tasarruf ettim.`,
+          createdAt: 'Az önce',
           likes: 14 + idx,
         },
       ],
@@ -180,7 +187,7 @@ export function buildAutoImportedReelPosts(): VideoPost[] {
           id: prodId,
           name: productName,
           brand,
-          variant: `${category} · Verified Video`,
+          variant: 'Videoda: Comflu Reels',
           category,
           description: caption,
           imageUrl: posterUrl,
@@ -192,10 +199,10 @@ export function buildAutoImportedReelPosts(): VideoPost[] {
           trustRating: 96,
           worthBreakdown: { quality: 9.1, value: 9.0, satisfaction: 9.2, trend: 8.9 },
           priceHistory30d: [
-            Math.round(basePrice * 1.18),
-            Math.round(basePrice * 1.14),
-            Math.round(basePrice * 1.11),
-            Math.round(basePrice * 1.07),
+            Math.round(basePrice * 1.15),
+            Math.round(basePrice * 1.12),
+            Math.round(basePrice * 1.09),
+            Math.round(basePrice * 1.06),
             Math.round(basePrice * 1.03),
             basePrice,
           ],
@@ -246,17 +253,25 @@ export function saveCreatorPublishedVideos(items: CreatorPublishedVideo[]): void
 }
 
 export function verifiedShortToVideoPost(item: VerifiedShortItem, idx = 0): VideoPost {
-  const exactNum = parsePriceString(item.exactPrice);
+  const cleanProductName = canonicalizeProductTitle(item.productTag || item.title);
+  const exactNum = enforceRealisticUSDPrice(
+    cleanProductName,
+    parsePriceString(item.exactPrice),
+    item.category
+  );
   const similarNum = parsePriceString(item.similarPrice);
   const trustPct = Math.min(99, Math.max(94, parseTrustScoreOutOf10(item.trustScore)));
-  const brand = item.productTag.split(/\s+/)[0] || 'Featured';
+  const brand = cleanProductName.split(/\s+/)[0] || 'Comflu';
   const prodId = `prod-${item.id}`;
   const nowIso = new Date().toISOString();
   const resolvedPoster =
-    item.posterUrl || (item.youtubeId ? getYouTubeThumbnailUrl(item.youtubeId) : getDefaultPosterForCategory(item.category));
+    item.posterUrl ||
+    (item.youtubeId
+      ? getYouTubeThumbnailUrl(item.youtubeId)
+      : getDefaultPosterForCategory(item.category));
 
   const offers = generateStoreOffersForPrice(
-    item.productTag,
+    cleanProductName,
     exactNum,
     prodId,
     item.category,
@@ -267,7 +282,7 @@ export function verifiedShortToVideoPost(item: VerifiedShortItem, idx = 0): Vide
   );
 
   const alternatives = generateBudgetAlternatives(
-    item.productTag,
+    cleanProductName,
     exactNum,
     prodId,
     item.category,
@@ -278,7 +293,7 @@ export function verifiedShortToVideoPost(item: VerifiedShortItem, idx = 0): Vide
 
   return {
     id: item.id,
-    title: item.title,
+    title: cleanProductName,
     caption: item.caption,
     category: item.category,
     channelName: item.channelName,
@@ -291,24 +306,26 @@ export function verifiedShortToVideoPost(item: VerifiedShortItem, idx = 0): Vide
     duration: 24,
     viewsCount: 94000 + idx * 18500,
     likesCount: 4400 + idx * 820,
-    createdAt: `${idx + 1}h ago`,
+    createdAt: `${idx + 1} sa önce`,
     trustScoreLabel: item.trustScore,
     comments: [
       {
         id: `cmt-${item.id}-1`,
-        author: 'Alex Morgan',
-        handle: '@alexm',
-        text: `Checked ${item.productTag} via Comflu — ${item.store} had it at ${item.exactPrice}.`,
-        createdAt: '1h ago',
+        author: 'Selin Demir',
+        handle: '@selind',
+        text: `${cleanProductName} fiyatını Comflu ile kontrol ettim — ${item.store} üzerinde ${formatUSD(
+          exactNum
+        )} ile en iyi teklif çıktı.`,
+        createdAt: '1 sa önce',
         likes: 16 + idx * 2,
       },
     ],
     taggedProducts: [
       {
         id: prodId,
-        name: item.productTag,
+        name: cleanProductName,
         brand,
-        variant: `Featured on ${item.channelName}`,
+        variant: `Videoda: ${item.channelName}`,
         category: item.category,
         description: item.caption,
         imageUrl: resolvedPoster,
@@ -325,11 +342,11 @@ export function verifiedShortToVideoPost(item: VerifiedShortItem, idx = 0): Vide
           trend: 9.0,
         },
         priceHistory30d: [
-          Math.round(exactNum * 1.18),
-          Math.round(exactNum * 1.15),
+          Math.round(exactNum * 1.14),
           Math.round(exactNum * 1.11),
-          Math.round(exactNum * 1.06),
-          Math.round(exactNum * 1.03),
+          Math.round(exactNum * 1.08),
+          Math.round(exactNum * 1.05),
+          Math.round(exactNum * 1.02),
           Math.round(exactNum),
         ],
         hotspot: { x: 26, y: 24, width: 48, height: 48 },
@@ -346,7 +363,9 @@ export const fallbackItemToVideoPost = verifiedShortToVideoPost;
 
 export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
   const prodId = `prod-${item.id}`;
-  const brand = item.productName.split(/\s+/)[0] || 'Creator Pick';
+  const cleanProductName = canonicalizeProductTitle(item.productName || item.title);
+  const realisticPrice = enforceRealisticUSDPrice(cleanProductName, item.price, item.category);
+  const brand = cleanProductName.split(/\s+/)[0] || 'Comflu';
   const nowIso = item.createdAt || new Date().toISOString();
   const posterUrl =
     item.posterUrl ||
@@ -355,8 +374,8 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
       : getDefaultPosterForCategory(item.category));
 
   const offers = generateStoreOffersForPrice(
-    item.productName,
-    item.price,
+    cleanProductName,
+    realisticPrice,
     prodId,
     item.category,
     item.store,
@@ -366,16 +385,16 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
   );
 
   const alternatives = generateBudgetAlternatives(
-    item.productName,
-    item.price,
+    cleanProductName,
+    realisticPrice,
     prodId,
     item.category
   );
 
   return {
     id: item.id,
-    title: item.title,
-    caption: `${item.channelName} · ${item.productName}`,
+    title: cleanProductName,
+    caption: `${item.channelName} · ${cleanProductName}`,
     category: item.category,
     channelName: item.channelName,
     creatorName: item.channelName,
@@ -387,7 +406,7 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
     duration: 24,
     viewsCount: item.viewsCount || 1,
     likesCount: 0,
-    createdAt: 'Just now',
+    createdAt: 'Az önce',
     isUserCreated: true,
     trustScoreLabel: '9.5/10',
     matchType: item.matchType,
@@ -396,11 +415,13 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
     taggedProducts: [
       {
         id: prodId,
-        name: item.productName,
+        name: cleanProductName,
         brand,
-        variant: `${item.matchType} · ${item.channelName}`,
+        variant: `${formatMatchTypeTR(item.matchType)} · ${item.channelName}`,
         category: item.category,
-        description: `Creator-tagged product (${item.matchType}) with live USD price comparison across stores.`,
+        description: `Üretici tarafından etiketlenmiş ürün (${formatMatchTypeTR(
+          item.matchType
+        )}) — canlı USD mağaza fiyat karşılaştırması.`,
         imageUrl: posterUrl,
         focalPoint: '50% 50%',
         startTime: 0,
@@ -410,12 +431,12 @@ export function creatorItemToVideoPost(item: CreatorPublishedVideo): VideoPost {
         trustRating: 96,
         worthBreakdown: { quality: 9.2, value: 8.9, satisfaction: 9.1, trend: 8.8 },
         priceHistory30d: [
-          Math.round(item.price * 1.16),
-          Math.round(item.price * 1.13),
-          Math.round(item.price * 1.09),
-          Math.round(item.price * 1.06),
-          Math.round(item.price * 1.02),
-          Math.round(item.price),
+          Math.round(realisticPrice * 1.14),
+          Math.round(realisticPrice * 1.1),
+          Math.round(realisticPrice * 1.07),
+          Math.round(realisticPrice * 1.04),
+          Math.round(realisticPrice * 1.02),
+          Math.round(realisticPrice),
         ],
         hotspot: { x: 26, y: 24, width: 48, height: 48 },
         specs: offers.map((o) => o.store),
@@ -444,9 +465,10 @@ function normalizeRemoteStore(raw: unknown): StoreName {
 
 export function automationRecordToVideoPost(entry: any, idx = 0): VideoPost {
   const category = normalizeRemoteCategory(entry.category, `${entry.title} ${entry.productName}`);
-  const region: 'TR' | 'GLOBAL' = entry.region === 'TR' ? 'TR' : 'GLOBAL';
   const rawStores = Array.isArray(entry.stores) ? entry.stores : [];
-  const productName = String(entry.productName || entry.title || 'Featured Product');
+  const productName = canonicalizeProductTitle(
+    String(entry.productName || entry.title || 'Öne Çıkan Ürün')
+  );
   const prodId = `prod-${entry.id || entry.sourceId || idx}`;
   const nowIso = String(entry.createdAt || new Date().toISOString());
 
@@ -458,38 +480,44 @@ export function automationRecordToVideoPost(entry: any, idx = 0): VideoPost {
   });
 
   const lowestStore = sortedStores[0];
-  const basePrice = Number(lowestStore?.price) || getDefaultPriceForCategory(category, idx);
-  const currency = lowestStore?.currency || (region === 'TR' ? 'TRY' : 'USD');
+  const rawBasePrice = Number(lowestStore?.price) || getDefaultPriceForCategory(category, idx);
+  const basePrice = enforceRealisticUSDPrice(productName, rawBasePrice, category);
 
   const offers =
     sortedStores.length > 0
       ? sortedStores.map((s: any, sIdx: number) => ({
           id: `${prodId}-s-${sIdx}`,
-          store: String(s.name || 'Store'),
-          price: Number(s.price) || basePrice,
-          currency: String(s.currency || currency),
+          store: String(s.name || 'Amazon').replace(/\s+TR$/i, ''),
+          price: enforceRealisticUSDPrice(productName, Number(s.price) || basePrice, category),
+          currency: 'USD',
           shippingCost: 0,
-          deliveryDays: sIdx === 0 ? 1 : 2,
-          deliveryEstimate: region === 'TR' ? 'Ücretsiz Kargo · 1-2 gün' : 'Free 2-day shipping',
+          deliveryDays: sIdx === 0 ? 2 : 3,
+          deliveryEstimate: sIdx <= 1 ? 'Ücretsiz 2 Gün Kargo' : 'Ücretsiz 3 Gün Kargo',
           inStock: s.inStock !== false,
           stockCount: s.inStock === false ? 0 : 12,
-          stockStatus: (s.inStock === false ? 'Out of Stock' : 'In Stock') as 'In Stock' | 'Out of Stock',
-          sellerName: `${String(s.name || 'Store')} Verified`,
+          stockStatus: (s.inStock === false ? 'Out of Stock' : 'In Stock') as
+            | 'In Stock'
+            | 'Out of Stock',
+          sellerName: `${String(s.name || 'Amazon').replace(/\s+TR$/i, '')} Doğrulanmış`,
           sellerTrustScore: Math.max(92, 98 - sIdx),
           rating: Number((4.9 - sIdx * 0.1).toFixed(1)),
           reviewCount: 420 + sIdx * 110,
           updatedAt: String(s.updatedAt || nowIso),
-          url: String(s.url || 'https://www.google.com/search?tbm=shop&q=' + encodeURIComponent(productName)),
+          url: String(
+            s.url || 'https://www.google.com/search?tbm=shop&q=' + encodeURIComponent(productName)
+          ),
         }))
       : generateStoreOffersForPrice(productName, basePrice, prodId, category);
 
   const rawHistory = Array.isArray(entry.priceHistory) ? entry.priceHistory : [];
   const priceHistory30d =
     rawHistory.length >= 2
-      ? rawHistory.map((h: any) => Number(h.lowestPrice) || basePrice)
+      ? rawHistory.map((h: any) =>
+          enforceRealisticUSDPrice(productName, Number(h.lowestPrice) || basePrice, category)
+        )
       : [
-          Math.round(basePrice * 1.15),
-          Math.round(basePrice * 1.11),
+          Math.round(basePrice * 1.14),
+          Math.round(basePrice * 1.1),
           Math.round(basePrice * 1.07),
           Math.round(basePrice * 1.03),
           Math.round(basePrice),
@@ -497,18 +525,23 @@ export function automationRecordToVideoPost(entry: any, idx = 0): VideoPost {
 
   const posterUrl =
     String(entry.posterUrl || '').trim() ||
-    (entry.youtubeId ? getYouTubeThumbnailUrl(entry.youtubeId) : getDefaultPosterForCategory(category));
+    (entry.youtubeId
+      ? getYouTubeThumbnailUrl(entry.youtubeId)
+      : getDefaultPosterForCategory(category));
 
   return {
     id: String(entry.id || `auto-${entry.sourceId || idx}`),
-    title: String(entry.title || productName),
+    title: productName,
     caption: String(entry.caption || entry.aiComment || productName),
     category,
-    channelName: String(entry.channelName || 'Comflu Automation'),
-    creatorName: String(entry.channelName || 'Comflu Automation'),
+    channelName: String(entry.channelName || 'Comflu Keşif'),
+    creatorName: String(entry.channelName || 'Comflu Keşif'),
     creatorHandle: '@comflu_auto',
     creatorVerified: true,
-    youtubeId: typeof entry.youtubeId === 'string' && entry.youtubeId.length === 11 ? entry.youtubeId : undefined,
+    youtubeId:
+      typeof entry.youtubeId === 'string' && entry.youtubeId.length === 11
+        ? entry.youtubeId
+        : undefined,
     videoUrl: typeof entry.videoUrl === 'string' && entry.videoUrl ? entry.videoUrl : undefined,
     posterUrl,
     duration: 24,
@@ -517,7 +550,7 @@ export function automationRecordToVideoPost(entry: any, idx = 0): VideoPost {
     createdAt: nowIso,
     isSyncedFromRemote: true,
     trustScoreLabel: '9.6/10',
-    region,
+    region: 'GLOBAL',
     status: entry.status === 'published' ? 'published' : 'pending_review',
     sourceId: entry.sourceId,
     aiComment: entry.aiComment,
@@ -527,7 +560,7 @@ export function automationRecordToVideoPost(entry: any, idx = 0): VideoPost {
         id: prodId,
         name: productName,
         brand: String(entry.brand || productName.split(/\s+/)[0] || 'Comflu'),
-        variant: region === 'TR' ? 'Türkiye Fiyat Karşılaştırması' : 'Global Verified',
+        variant: `Videoda: ${String(entry.channelName || 'Comflu Keşif')}`,
         category,
         description: String(entry.aiComment || entry.caption || productName),
         imageUrl: posterUrl,
@@ -544,7 +577,7 @@ export function automationRecordToVideoPost(entry: any, idx = 0): VideoPost {
         priceUpdatedAt: nowIso,
         offers,
         alternatives: generateBudgetAlternatives(productName, basePrice, prodId, category),
-        region,
+        region: 'GLOBAL',
         stores: rawStores,
         priceHistory: rawHistory,
         aiComment: entry.aiComment,
@@ -557,15 +590,13 @@ export function automationRecordToVideoPost(entry: any, idx = 0): VideoPost {
 
 export function getInitialLocalOrFallbackReels(): VideoPost[] {
   const autoImported = buildAutoImportedReelPosts();
-  const verifiedShorts = VERIFIED_SHORTS_FEED.map((item, idx) =>
-    verifiedShortToVideoPost(item, idx)
-  );
-  return [...autoImported, ...verifiedShorts];
+  const curatedShorts = getCuratedFallbackPosts();
+  return [...autoImported, ...curatedShorts];
 }
 
 export interface SyncFeedResult {
   videos: VideoPost[];
-  source: 'remote-r2' | 'verified-shorts';
+  source: 'remote-r2' | 'youtube-live' | 'verified-shorts';
   syncedCount: number;
 }
 
@@ -577,9 +608,8 @@ export async function syncDiscoveryFeed(options?: {
     options?.existingCreatorPosts ?? loadCreatorPublishedVideos().map(creatorItemToVideoPost);
 
   const autoImported = buildAutoImportedReelPosts();
-  const baseReels = VERIFIED_SHORTS_FEED.map((item, idx) =>
-    verifiedShortToVideoPost(item, idx)
-  );
+  const scalableFeed = await fetchScalableYouTubeFeed();
+  const baseReels = scalableFeed.posts.filter((p) => !isYouTubeVideoBroken(p.youtubeId));
 
   let automationPosts: VideoPost[] = [];
   try {
@@ -622,16 +652,17 @@ export async function syncDiscoveryFeed(options?: {
           .map((entry: any, idx: number): VideoPost => {
             const videoUrl = String(entry.videoUrl || entry.url || '').trim();
             const parsedFromUrl = parseFilenameToProductMeta(videoUrl || entry.title || 'Featured');
-            const productName = String(
-              entry.productName || entry.productTag || parsedFromUrl.productName
+            const productName = canonicalizeProductTitle(
+              String(entry.productName || entry.productTag || parsedFromUrl.productName)
             );
-            const title = String(entry.title || productName);
+            const title = productName;
             const caption = String(entry.caption || parsedFromUrl.caption);
             const category = normalizeRemoteCategory(entry.category, `${title} ${productName}`);
-            const price =
+            const rawPrice =
               Number(entry.price) > 0
                 ? Number(entry.price)
                 : getDefaultPriceForCategory(category, idx);
+            const price = enforceRealisticUSDPrice(productName, rawPrice, category);
             const store = normalizeRemoteStore(entry.store);
             const id = String(entry.id || `remote-reel-${idx + 1}`);
             const youtubeId =
@@ -651,13 +682,13 @@ export async function syncDiscoveryFeed(options?: {
                 youtubeId,
                 mp4Url: videoUrl || undefined,
                 posterUrl,
-                channelName: String(entry.channelName || 'Comflu Feed'),
+                channelName: String(entry.channelName || 'Comflu Keşif'),
                 title,
                 caption,
                 category,
                 productTag: productName,
                 exactPrice: `$${Math.round(price)}`,
-                similarPrice: `$${Math.max(12, Math.round(price * 0.6))}`,
+                similarPrice: `$${Math.max(14, Math.round(price * 0.62))}`,
                 store,
                 trustScore: String(entry.trustScore || '9.6/10'),
               },
@@ -667,7 +698,13 @@ export async function syncDiscoveryFeed(options?: {
 
         if (remotePosts.length > 0) {
           return {
-            videos: [...automationPosts, ...creatorPosts, ...remotePosts, ...autoImported, ...baseReels],
+            videos: [
+              ...automationPosts,
+              ...creatorPosts,
+              ...remotePosts,
+              ...autoImported,
+              ...baseReels,
+            ],
             source: 'remote-r2',
             syncedCount: remotePosts.length + automationPosts.length,
           };
@@ -685,7 +722,13 @@ export async function syncDiscoveryFeed(options?: {
 
   return {
     videos: [...automationPosts, ...creatorPosts, ...autoImported, ...orderedBase],
-    source: automationPosts.length > 0 ? 'remote-r2' : 'verified-shorts',
-    syncedCount: orderedBase.length + autoImported.length + creatorPosts.length + automationPosts.length,
+    source:
+      automationPosts.length > 0
+        ? 'remote-r2'
+        : scalableFeed.mode === 'live-api'
+        ? 'youtube-live'
+        : 'verified-shorts',
+    syncedCount:
+      orderedBase.length + autoImported.length + creatorPosts.length + automationPosts.length,
   };
 }

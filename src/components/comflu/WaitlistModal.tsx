@@ -1,9 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CheckCircle2, Mail, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Mail, Sparkles, X } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 
 const WAITLIST_STORAGE_KEY = 'comflu_waitlist_signups_v1';
+
+/**
+ * Configure a backend or webhook URL here (e.g., Formspree, Supabase Edge Function, or custom API)
+ * to automatically forward early-access waitlist signups in addition to local persistence.
+ */
+export const EARLY_ACCESS_ENDPOINT = '';
 
 type WaitlistRole = 'Alıcı' | 'İçerik Üretici' | 'Marka / Yatırımcı';
 
@@ -12,68 +18,106 @@ export const WaitlistModal: React.FC = () => {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<WaitlistRole>('Alıcı');
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!state.waitlistModal.open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeWaitlistModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [state.waitlistModal.open, closeWaitlistModal]);
+
   if (!state.waitlistModal.open || typeof document === 'undefined') return null;
+
+  const emailTrimmed = email.trim().toLowerCase();
+  const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed);
 
   const handleClose = () => {
     setError(null);
     closeWaitlistModal();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+    if (!isValidEmail) {
       setError('Lütfen geçerli bir e-posta adresi girin.');
       return;
     }
+
+    setIsSubmitting(true);
+    setError(null);
+
+    const payload = {
+      email: emailTrimmed,
+      role,
+      source: state.waitlistModal.source || 'Erken Erişim',
+      createdAt: new Date().toISOString(),
+    };
 
     try {
       const prevRaw = localStorage.getItem(WAITLIST_STORAGE_KEY);
       const prevList = prevRaw ? JSON.parse(prevRaw) : [];
       const nextList = Array.isArray(prevList)
-        ? [
-            {
-              email: cleaned,
-              role,
-              source: state.waitlistModal.source,
-              createdAt: new Date().toISOString(),
-            },
-            ...prevList.filter((item: any) => item?.email !== cleaned),
-          ]
-        : [];
+        ? [payload, ...prevList.filter((item: any) => item?.email !== emailTrimmed)]
+        : [payload];
       localStorage.setItem(WAITLIST_STORAGE_KEY, JSON.stringify(nextList));
     } catch {
       // Ignore storage restrictions
     }
 
-    setError(null);
-    setSubmittedEmail(cleaned);
+    if (EARLY_ACCESS_ENDPOINT) {
+      try {
+        await fetch(EARLY_ACCESS_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        // Non-blocking fallback — signup is safely persisted locally
+      }
+    }
+
+    setIsSubmitting(false);
+    setSubmittedEmail(emailTrimmed);
     setEmail('');
-    pushToast('Bekleme Listesine Eklendin', 'Erken erişim davetin yakında gelecek.', 'emerald');
+    pushToast(
+      'Erken erişim listesine eklendin!',
+      'Davetin hazır olduğunda sana haber vereceğiz.',
+      'emerald'
+    );
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[10010] flex items-end justify-center p-0 sm:items-center sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Erken Erişime Katıl"
+      className="fixed inset-0 z-[10010] flex items-end justify-center p-0 sm:items-center sm:p-4"
+    >
       <div
-        className="animate-fade-in absolute inset-0 bg-black/65"
+        className="animate-fade-in fixed inset-0 bg-black/65"
         onClick={handleClose}
       />
 
-      <div className="animate-sheet-rise relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] border border-white/[0.1] bg-[#111216] pb-[env(safe-area-inset-bottom)] text-white shadow-[0_32px_90px_rgba(0,0,0,0.75)] sm:rounded-[28px]">
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="animate-modal-spring relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] border border-black/[0.08] bg-white pb-[env(safe-area-inset-bottom)] text-[#0B0B0F] shadow-[0_28px_80px_rgba(15,23,42,0.22)] transition-colors duration-250 dark:border-white/[0.1] dark:bg-[#111216] dark:text-white dark:shadow-[0_32px_90px_rgba(0,0,0,0.75)] sm:rounded-[28px]"
+      >
+        <div className="flex items-center justify-between border-b border-black/[0.07] px-6 py-4 dark:border-white/[0.08]">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-emerald-400" />
-            <span className="text-xs font-bold tracking-wide text-white uppercase">
-              {state.waitlistModal.source || 'Erken Erişim'}
+            <Sparkles className="h-4 w-4 text-[#059669] dark:text-emerald-400" />
+            <span className="text-xs font-bold tracking-wide text-[#0B0B0F] uppercase dark:text-white">
+              Erken Erişim
             </span>
           </div>
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Bekleme listesi penceresini kapat"
-            className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.05] text-white/70 transition-all hover:bg-white/[0.12] hover:text-white active:scale-[0.96]"
+            aria-label="Erken erişim penceresini kapat"
+            className="ease-comflu flex h-10 w-10 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-black/[0.08] bg-black/[0.04] text-[#52525B] transition-all hover:bg-black/[0.08] hover:text-[#0B0B0F] active:scale-[0.96] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white/70 dark:hover:bg-white/[0.12] dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -82,16 +126,30 @@ export const WaitlistModal: React.FC = () => {
         <div className="p-6">
           {submittedEmail ? (
             <div className="py-4 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
-                <CheckCircle2 className="h-6 w-6" />
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#059669]/12 text-[#059669] dark:bg-emerald-500/15 dark:text-emerald-400">
+                <svg
+                  className="h-7 w-7"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path className="animate-check-draw" d="M5 13l4 4L19 7" />
+                </svg>
               </div>
-              <h3 className="mt-4 font-display text-xl font-bold tracking-[-0.02em] text-white">
-                Listeye alındın
+              <h3 className="mt-4 font-display text-xl font-bold tracking-[-0.02em] text-[#0B0B0F] dark:text-white">
+                Erken erişim listesine eklendin!
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#9CA3AF]">
-                <span className="font-semibold text-white">{submittedEmail}</span> adresi{' '}
-                <span className="font-semibold text-white">{role}</span> olarak erken erişim
-                listesine kaydedildi.
+              <p className="mt-2 text-sm leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+                <span className="font-semibold text-[#0B0B0F] dark:text-white">
+                  {submittedEmail}
+                </span>{' '}
+                adresi{' '}
+                <span className="font-semibold text-[#0B0B0F] dark:text-white">{role}</span>{' '}
+                profiliyle öncelikli davet listesine kaydedildi.
               </p>
               <button
                 type="button"
@@ -99,7 +157,7 @@ export const WaitlistModal: React.FC = () => {
                   setSubmittedEmail(null);
                   handleClose();
                 }}
-                className="ease-comflu mt-6 w-full rounded-2xl bg-white py-3 text-sm font-semibold text-[#070709] transition-all hover:bg-[#3B82F6] hover:text-white active:scale-[0.97]"
+                className="btn-sheen ease-comflu mt-6 w-full rounded-2xl bg-[#0B0B0F] py-3 text-sm font-semibold text-white transition-all hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
               >
                 Comflu&apos;ya Dön
               </button>
@@ -107,18 +165,18 @@ export const WaitlistModal: React.FC = () => {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <h3 className="font-display text-xl font-bold tracking-[-0.03em] text-white">
-                  Comflu Erken Erişimi
+                <h3 className="font-display text-xl font-bold tracking-[-0.03em] text-[#0B0B0F] dark:text-white">
+                  Erken Erişime Katıl
                 </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#9CA3AF]">
-                  iOS ve Android uygulamaları, anlık fiyat düşüş alarmları ve Creator Studio
+                <p className="mt-1.5 text-sm leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+                  iOS ve Android uygulamaları, anlık USD fiyat düşüş alarmları ve Creator Studio
                   özellikleri için öncelikli erişim al.
                 </p>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#9CA3AF] uppercase">
-                  Katılım profili
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#52525B] uppercase dark:text-[#9CA3AF]">
+                  Katılım Profili
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['Alıcı', 'İçerik Üretici', 'Marka / Yatırımcı'] as WaitlistRole[]).map(
@@ -129,8 +187,8 @@ export const WaitlistModal: React.FC = () => {
                         onClick={() => setRole(option)}
                         className={`ease-comflu rounded-xl border px-2 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
                           role === option
-                            ? 'border-white bg-white text-[#070709]'
-                            : 'border-white/[0.1] bg-white/[0.04] text-white/75 hover:bg-white/[0.09]'
+                            ? 'border-[#2563EB] bg-[#2563EB] text-white dark:border-white dark:bg-white dark:text-[#070709]'
+                            : 'border-black/[0.08] bg-[#F5F5F7] text-[#52525B] hover:text-[#0B0B0F] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white/75 dark:hover:bg-white/[0.09]'
                         }`}
                       >
                         {option}
@@ -143,12 +201,12 @@ export const WaitlistModal: React.FC = () => {
               <div>
                 <label
                   htmlFor="waitlist-email"
-                  className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#9CA3AF] uppercase"
+                  className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#52525B] uppercase dark:text-[#9CA3AF]"
                 >
                   E-posta Adresi
                 </label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-white/40" />
+                  <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52525B] dark:text-white/40" />
                   <input
                     id="waitlist-email"
                     type="email"
@@ -159,22 +217,27 @@ export const WaitlistModal: React.FC = () => {
                     }}
                     placeholder="ornek@email.com"
                     required
-                    className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] py-3 pr-3.5 pl-10 text-sm text-white placeholder:text-white/35 focus:border-[#3B82F6] focus:outline-none"
+                    className="w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] py-3 pr-3.5 pl-10 text-sm text-[#0B0B0F] placeholder:text-[#71717A] focus:border-[#2563EB] focus:bg-white focus:outline-none dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white dark:placeholder:text-white/35 dark:focus:border-[#3B82F6] dark:focus:bg-white/[0.06]"
                   />
                 </div>
-                {error && <p className="mt-1.5 text-xs font-medium text-rose-400">{error}</p>}
+                {error && (
+                  <p className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {error}
+                  </p>
+                )}
               </div>
 
               <button
                 type="submit"
-                className="btn-sheen ease-comflu flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.35)] transition-all hover:bg-[#3B82F6] active:scale-[0.97]"
+                disabled={isSubmitting}
+                className="btn-sheen ease-comflu flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.35)] transition-all hover:bg-[#3B82F6] active:scale-[0.96] disabled:opacity-60"
               >
-                Erken Erişim İste
+                <span>{isSubmitting ? 'Kaydediliyor...' : 'Erken Erişim İste'}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
 
-              <p className="text-center text-[11px] text-white/40">
-                Spam yok. İstediğin zaman tek tıkla çıkabilirsin.
+              <p className="text-center text-[11px] text-[#71717A] dark:text-white/40">
+                Spam yok. E-postan üçüncü taraflarla paylaşılmaz.
               </p>
             </form>
           )}

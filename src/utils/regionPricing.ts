@@ -6,30 +6,18 @@ import {
   StoreOffer,
   TaggedProduct,
 } from '../types/commerce';
-import { formatUSD } from './pricing';
+import {
+  canonicalizeProductTitle,
+  enforceRealisticUSDPrice,
+  formatDeliveryEstimateTR,
+  formatUSD,
+  generateStoreOffersForPrice,
+} from './pricing';
 
 const REGION_PREF_KEY = 'comflu_region_preference_v1';
 const USD_TO_TRY_RATE = 36.2;
 
 export function detectUserRegion(): ProductRegion {
-  try {
-    if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem(REGION_PREF_KEY);
-      if (saved === 'TR' || saved === 'GLOBAL') return saved;
-    }
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    if (/istanbul|turkey/i.test(tz)) {
-      return 'TR';
-    }
-    if (typeof navigator !== 'undefined') {
-      const langs = [navigator.language, ...(navigator.languages || [])];
-      if (langs.some((l) => /^tr(-|$)/i.test(String(l || '')))) {
-        return 'TR';
-      }
-    }
-  } catch {
-    // ignore detection errors
-  }
   return 'GLOBAL';
 }
 
@@ -43,51 +31,12 @@ export function saveRegionPreference(region: ProductRegion): void {
   }
 }
 
-export function formatTRY(amount: number): string {
-  if (typeof amount !== 'number' || Number.isNaN(amount)) return '₺0';
-  const hasKurus = Math.abs(amount - Math.round(amount)) > 0.01 && amount < 200;
-  return new Intl.NumberFormat('tr-TR', {
-    style: 'currency',
-    currency: 'TRY',
-    minimumFractionDigits: hasKurus ? 2 : 0,
-    maximumFractionDigits: hasKurus ? 2 : 0,
-  }).format(amount);
-}
-
-export function formatRegionalPrice(amount: number, currencyOrRegion?: string): string {
-  const upper = String(currencyOrRegion || '').toUpperCase();
-  if (upper === 'TR' || upper === 'TRY' || currencyOrRegion === '₺') {
-    return formatTRY(amount);
-  }
+/**
+ * Strictly formats all amounts in US Dollars ($) across the entire Comflu interface.
+ * Never renders TRY (₺).
+ */
+export function formatRegionalPrice(amount: number, _currencyOrRegion?: string): string {
   return formatUSD(amount);
-}
-
-function buildTurkeySearchUrl(storeName: string, productName: string): string {
-  const q = encodeURIComponent(productName.trim());
-  const lower = storeName.toLowerCase();
-  if (lower.includes('trendyol')) return `https://www.trendyol.com/sr?q=${q}`;
-  if (lower.includes('hepsiburada')) return `https://www.hepsiburada.com/ara?q=${q}`;
-  if (lower.includes('amazon')) return `https://www.amazon.com.tr/s?k=${q}`;
-  if (lower.includes('teknosa')) return `https://www.teknosa.com/arama/?s=${q}`;
-  if (lower.includes('vatan')) return `https://www.vatanbilgisayar.com/arama/${q}/`;
-  if (lower.includes('mediamarkt')) return `https://www.mediamarkt.com.tr/tr/search.html?query=${q}`;
-  if (lower.includes('n11')) return `https://www.n11.com/arama?q=${q}`;
-  if (lower.includes('sephora')) return `https://www.sephora.com.tr/arama?q=${q}`;
-  if (lower.includes('nike')) return `https://www.nike.com/tr/w?q=${q}`;
-  return `https://www.google.com.tr/search?tbm=shop&q=${q}`;
-}
-
-function getTurkeyStoresForCategory(category: ReelCategory): string[] {
-  switch (category) {
-    case 'Beauty':
-      return ['Trendyol', 'Hepsiburada', 'Amazon TR', 'Sephora TR'];
-    case 'Fashion':
-      return ['Trendyol', 'Hepsiburada', 'Amazon TR', 'Nike TR'];
-    case 'Gadgets':
-    case 'Tech':
-    default:
-      return ['Amazon TR', 'Hepsiburada', 'Trendyol', 'Teknosa'];
-  }
 }
 
 function isTryStore(s: { currency?: string; name?: string; store?: string }): boolean {
@@ -102,23 +51,28 @@ function isTryStore(s: { currency?: string; name?: string; store?: string }): bo
 
 function regionalStoreToOffer(
   store: RegionalStoreOffer,
+  productName: string,
+  category: ReelCategory,
   productId: string,
   idx: number
 ): StoreOffer {
   const isTry = isTryStore(store);
+  const convertedRaw = isTry ? store.price / USD_TO_TRY_RATE : store.price;
+  const realisticPrice = enforceRealisticUSDPrice(productName, convertedRaw, category);
+
   return {
-    id: `${productId}-reg-${idx}`,
-    store: store.name,
-    price: store.price,
-    currency: store.currency || (isTry ? 'TRY' : 'USD'),
+    id: `${productId}-usd-${idx}`,
+    store: store.name.replace(/\s+TR$/i, ''),
+    price: realisticPrice,
+    currency: 'USD',
     shippingCost: 0,
-    deliveryDays: idx === 0 ? 1 : 2,
-    deliveryEstimate: isTry ? 'Ücretsiz Kargo · 1-2 gün' : 'Free 2-day shipping',
+    deliveryDays: idx === 0 ? 2 : 3,
+    deliveryEstimate: idx <= 1 ? 'Ücretsiz 2 Gün Kargo' : 'Ücretsiz 3 Gün Kargo',
     inStock: store.inStock !== false,
     stockCount: store.inStock === false ? 0 : 12,
     stockStatus: store.inStock === false ? 'Out of Stock' : 'In Stock',
-    sellerName: `${store.name} Doğrulanmış`,
-    sellerTrustScore: Math.max(92, 98 - idx),
+    sellerName: `${store.name.replace(/\s+TR$/i, '')} Doğrulanmış`,
+    sellerTrustScore: Math.max(93, 98 - idx),
     rating: Number((4.9 - idx * 0.1).toFixed(1)),
     reviewCount: 420 + idx * 140,
     updatedAt: store.updatedAt,
@@ -131,65 +85,15 @@ export function getRegionalOffersForProduct(
     TaggedProduct,
     'id' | 'name' | 'category' | 'offers' | 'region' | 'stores'
   >,
-  activeRegion: ProductRegion
-): { offers: StoreOffer[]; currency: 'TRY' | 'USD' } {
+  _activeRegion?: ProductRegion
+): { offers: StoreOffer[]; currency: 'USD' } {
+  const cleanName = canonicalizeProductTitle(product.name);
   const explicitStores = Array.isArray(product.stores) ? product.stores : [];
-
-  if (activeRegion === 'TR') {
-    const trStores = explicitStores.filter((s) => isTryStore(s));
-    if (trStores.length > 0) {
-      const converted = trStores
-        .map((s, idx) => regionalStoreToOffer(s, product.id, idx))
-        .sort((a, b) => {
-          if (a.inStock !== b.inStock) return a.inStock ? -1 : 1;
-          return a.price - b.price;
-        });
-      return { offers: converted, currency: 'TRY' };
-    }
-
-    // Derive transparent TR store comparisons from existing offers when item has USD base
-    const baseUsd =
-      product.offers.length > 0
-        ? Math.min(...product.offers.map((o) => o.price + (o.shippingCost || 0)))
-        : 49;
-    const baseTry = Math.max(199, Math.round((baseUsd * USD_TO_TRY_RATE) / 10) * 10 - 1);
-    const trNames = getTurkeyStoresForCategory(product.category);
-    const multipliers = [1.0, 1.035, 1.07, 1.12];
-
-    const derivedTr: StoreOffer[] = trNames.map((storeName, idx) => {
-      const computedTry =
-        idx === 0
-          ? baseTry
-          : Math.round((baseTry * multipliers[idx]) / 10) * 10 - 1;
-      return {
-        id: `${product.id}-tr-${idx}`,
-        store: storeName,
-        price: computedTry,
-        currency: 'TRY',
-        shippingCost: 0,
-        deliveryDays: idx <= 1 ? 1 : 2,
-        deliveryEstimate: idx === 0 ? 'Yarın Kapında · Ücretsiz Kargo' : 'Ücretsiz Kargo · 2 gün',
-        inStock: true,
-        stockCount: 10 + idx * 4,
-        stockStatus: 'In Stock',
-        sellerName: `${storeName} Satıcısı`,
-        sellerTrustScore: 98 - idx,
-        rating: Number((4.9 - idx * 0.1).toFixed(1)),
-        reviewCount: 680 + idx * 210,
-        updatedAt: new Date().toISOString(),
-        url: buildTurkeySearchUrl(storeName, product.name),
-      };
-    });
-
-    derivedTr.sort((a, b) => a.price - b.price);
-    return { offers: derivedTr, currency: 'TRY' };
-  }
-
-  // GLOBAL (USD)
   const globalStores = explicitStores.filter((s) => !isTryStore(s));
+
   if (globalStores.length > 0) {
     const converted = globalStores
-      .map((s, idx) => regionalStoreToOffer(s, product.id, idx))
+      .map((s, idx) => regionalStoreToOffer(s, cleanName, product.category, product.id, idx))
       .sort((a, b) => {
         if (a.inStock !== b.inStock) return a.inStock ? -1 : 1;
         return a.price - b.price;
@@ -199,11 +103,27 @@ export function getRegionalOffersForProduct(
 
   if (product.offers.length > 0) {
     const allTry = product.offers.every((o) => isTryStore(o));
-    const normalized = product.offers.map((o) => ({
-      ...o,
-      price: allTry ? Math.max(9, Math.round(o.price / USD_TO_TRY_RATE)) : o.price,
-      currency: 'USD',
-    }));
+    const rawLowest = Math.min(
+      ...product.offers.map((o) => (allTry ? o.price / USD_TO_TRY_RATE : o.price))
+    );
+    const realisticBase = enforceRealisticUSDPrice(cleanName, rawLowest, product.category);
+    const scaleFactor = rawLowest > 0 ? realisticBase / rawLowest : 1;
+
+    const normalized: StoreOffer[] = product.offers.map((o, idx) => {
+      const baseUnit = allTry ? o.price / USD_TO_TRY_RATE : o.price;
+      const scaled = Math.max(
+        realisticBase,
+        idx === 0 ? realisticBase : Math.round(baseUnit * scaleFactor)
+      );
+      return {
+        ...o,
+        store: String(o.store).replace(/\s+TR$/i, ''),
+        price: scaled < 100 ? Number(scaled.toFixed(2)) : Math.round(scaled),
+        currency: 'USD',
+        deliveryEstimate: formatDeliveryEstimateTR(o.deliveryEstimate, o.deliveryDays),
+      };
+    });
+
     normalized.sort((a, b) => {
       if (a.inStock !== b.inStock) return a.inStock ? -1 : 1;
       return a.price + a.shippingCost - (b.price + b.shippingCost);
@@ -211,7 +131,10 @@ export function getRegionalOffersForProduct(
     return { offers: normalized, currency: 'USD' };
   }
 
-  return { offers: [], currency: 'USD' };
+  return {
+    offers: generateStoreOffersForPrice(cleanName, 0, product.id, product.category),
+    currency: 'USD',
+  };
 }
 
 export function getRegionalPriceHistory(
@@ -220,29 +143,41 @@ export function getRegionalPriceHistory(
     priceHistory30d?: number[];
     region?: ProductRegion;
   },
-  activeRegion: ProductRegion,
+  _activeRegion: ProductRegion,
   regionalOffers: StoreOffer[]
 ): PriceHistoryPoint[] {
-  const lowestStore = regionalOffers[0]?.store || (activeRegion === 'TR' ? 'Amazon TR' : 'Amazon');
+  const lowestStore = regionalOffers[0]?.store || 'Amazon';
   const currentLowest = regionalOffers[0]?.price || 100;
 
   if (Array.isArray(product.priceHistory) && product.priceHistory.length >= 2) {
-    const historyLooksTry = (product.region === 'TR') || product.priceHistory[0].lowestPrice > 350 && currentLowest > 350;
-    if ((activeRegion === 'TR' && historyLooksTry) || (activeRegion === 'GLOBAL' && !historyLooksTry)) {
-      return product.priceHistory;
-    }
-    const factor = activeRegion === 'TR' ? USD_TO_TRY_RATE : 1 / USD_TO_TRY_RATE;
-    return product.priceHistory.map((pt) => ({
+    const firstVal = product.priceHistory[0].lowestPrice || currentLowest;
+    const ratio = firstVal > currentLowest * 4 ? 1 / USD_TO_TRY_RATE : 1;
+    const normalized = product.priceHistory.map((pt) => ({
       date: pt.date,
-      lowestPrice: Math.max(5, Math.round(pt.lowestPrice * factor)),
-      store: lowestStore,
+      lowestPrice: Math.max(5, Math.round(pt.lowestPrice * ratio)),
+      store: pt.store?.replace(/\s+TR$/i, '') || lowestStore,
     }));
+    const last = normalized[normalized.length - 1]?.lowestPrice || currentLowest;
+    if (last > 0 && Math.abs(last - currentLowest) / currentLowest > 0.35) {
+      const fixScale = currentLowest / last;
+      return normalized.map((pt) => ({
+        ...pt,
+        lowestPrice: Math.max(5, Math.round(pt.lowestPrice * fixScale)),
+      }));
+    }
+    return normalized;
   }
 
   const baseArr =
     Array.isArray(product.priceHistory30d) && product.priceHistory30d.length >= 2
       ? product.priceHistory30d
-      : [currentLowest * 1.14, currentLowest * 1.1, currentLowest * 1.07, currentLowest * 1.03, currentLowest];
+      : [
+          currentLowest * 1.12,
+          currentLowest * 1.09,
+          currentLowest * 1.06,
+          currentLowest * 1.03,
+          currentLowest,
+        ];
 
   const lastRaw = baseArr[baseArr.length - 1] || currentLowest;
   const ratio = lastRaw > 0 ? currentLowest / lastRaw : 1;
@@ -272,18 +207,15 @@ export interface DiscountAuthenticityResult {
 export function analyzeDiscountAuthenticity(
   currentLowest: number,
   history: PriceHistoryPoint[],
-  region: ProductRegion,
-  currency: 'TRY' | 'USD'
+  _region?: ProductRegion,
+  _currency?: 'TRY' | 'USD'
 ): DiscountAuthenticityResult {
   const values = history.map((h) => h.lowestPrice).filter((n) => Number.isFinite(n) && n > 0);
   if (values.length === 0) {
     return {
       status: 'normal_price',
-      badgeText: region === 'TR' ? 'Normal Fiyat' : 'Fair Market Price',
-      explanation:
-        region === 'TR'
-          ? '30 günlük veri sınırlı; mağaza fiyatları karşılaştırıldı.'
-          : 'Limited 30-day history; live stores compared.',
+      badgeText: 'Normal Fiyat',
+      explanation: '30 günlük veri sınırlı; canlı ABD mağaza fiyatları karşılaştırıldı.',
       avg30d: currentLowest,
       min30d: currentLowest,
       max30d: currentLowest,
@@ -300,11 +232,8 @@ export function analyzeDiscountAuthenticity(
     const savedPct = Math.abs(diffFromAvgPct);
     return {
       status: 'real_discount',
-      badgeText: region === 'TR' ? 'Gerçek İndirim' : 'Verified Real Deal',
-      explanation:
-        region === 'TR'
-          ? `Son 30 gün ortalamasının (${formatRegionalPrice(avg30d, currency)}) %${savedPct} altında.`
-          : `${savedPct}% below its 30-day average (${formatRegionalPrice(avg30d, currency)}).`,
+      badgeText: 'Gerçek İndirim',
+      explanation: `Son 30 gün ortalamasının (${formatUSD(avg30d)}) %${savedPct} altında doğrulanmış fiyat.`,
       avg30d,
       min30d,
       max30d,
@@ -315,11 +244,8 @@ export function analyzeDiscountAuthenticity(
   if (currentLowest > min30d * 1.12 && currentLowest >= avg30d * 0.99) {
     return {
       status: 'fake_discount',
-      badgeText: region === 'TR' ? 'Sahte İndirim Şüphesi' : 'Inflated Discount Alert',
-      explanation:
-        region === 'TR'
-          ? `Son 30 günün en düşüğü ${formatRegionalPrice(min30d, currency)} idi; mevcut fiyat ortalamanın üstünde.`
-          : `30-day low was ${formatRegionalPrice(min30d, currency)}; current price sits above recent baseline.`,
+      badgeText: 'Sahte İndirim Şüphesi',
+      explanation: `Son 30 günün en düşüğü ${formatUSD(min30d)} idi; mevcut fiyat ortalamanın üzerinde.`,
       avg30d,
       min30d,
       max30d,
@@ -329,11 +255,8 @@ export function analyzeDiscountAuthenticity(
 
   return {
     status: 'normal_price',
-    badgeText: region === 'TR' ? 'Normal Fiyat' : 'Steady Market Price',
-    explanation:
-      region === 'TR'
-        ? `Son 30 gün ortalamasına (${formatRegionalPrice(avg30d, currency)}) yakın dengeli fiyat.`
-        : `Consistent with its 30-day average of ${formatRegionalPrice(avg30d, currency)}.`,
+    badgeText: 'Normal Fiyat',
+    explanation: `Son 30 gün ortalamasına (${formatUSD(avg30d)}) yakın dengeli piyasa fiyatı.`,
     avg30d,
     min30d,
     max30d,

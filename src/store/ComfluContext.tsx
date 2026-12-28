@@ -32,14 +32,21 @@ import {
   saveCreatorPublishedVideos,
   syncDiscoveryFeed,
 } from '../services/videoFeedService';
-import { getBestOffer, getSellerTrustScore, getStockStatus } from '../utils/pricing';
-import { detectUserRegion, saveRegionPreference } from '../utils/regionPricing';
+import {
+  canonicalizeProductTitle,
+  enforceRealisticUSDPrice,
+  formatDeliveryEstimateTR,
+  getBestOffer,
+  getSellerTrustScore,
+  getStockStatus,
+} from '../utils/pricing';
+import { saveRegionPreference } from '../utils/regionPricing';
 import { matchProductAtPoint, matchProductAtTimestamp } from '../utils/visualMatcher';
 
 const STORAGE_KEY = 'comflu_global_en_v8';
-const WELCOME_SEEN_KEY = 'comflu_welcome_seen_v2';
-const HOWTO_SEEN_KEY = 'comflu_howto_seen_v2';
-const USER_PROFILE_KEY = 'comflu_user_profile_v1';
+const THEME_STORAGE_KEY = 'comflu_theme_v1';
+
+export type ThemeMode = 'dark' | 'light';
 
 export interface ActiveScanLock {
   videoId: string;
@@ -110,6 +117,7 @@ interface ComfluState {
   pendingFrameScan: PendingFrameScan | null;
   toasts: ToastMessage[];
   region: ProductRegion;
+  theme: ThemeMode;
   welcomeOpen: boolean;
   howToUseOpen: boolean;
   profileOpen: boolean;
@@ -119,6 +127,7 @@ interface ComfluState {
 type Action =
   | { type: 'SET_CATEGORY'; category: CategoryFilter }
   | { type: 'SET_REGION'; region: ProductRegion }
+  | { type: 'SET_THEME'; theme: ThemeMode }
   | { type: 'SET_WELCOME_OPEN'; open: boolean }
   | { type: 'SET_HOWTO_OPEN'; open: boolean }
   | { type: 'SET_PROFILE_OPEN'; open: boolean }
@@ -154,6 +163,31 @@ type Action =
   | { type: 'PUSH_TOAST'; toast: ToastMessage }
   | { type: 'DISMISS_TOAST'; id: string };
 
+function sanitizeBagItem(raw: BagItem): BagItem {
+  const cleanName = canonicalizeProductTitle(raw.productName);
+  const rawPrice =
+    raw.currency === 'TRY' && raw.price > 400 ? raw.price / 36.2 : Number(raw.price) || 0;
+  const realisticPrice = enforceRealisticUSDPrice(cleanName, rawPrice);
+  const safeShipping =
+    raw.currency === 'TRY' && raw.shippingCost > 50
+      ? Math.round(raw.shippingCost / 36.2)
+      : Math.max(0, Number(raw.shippingCost) || 0);
+  const cleanVariant = raw.variant
+    ? raw.variant.replace(/^Featured on\s+/i, 'Videoda: ')
+    : undefined;
+
+  return {
+    ...raw,
+    productName: cleanName,
+    variant: cleanVariant,
+    store: String(raw.store || 'Amazon').replace(/\s+TR$/i, ''),
+    price: realisticPrice,
+    currency: 'USD',
+    shippingCost: safeShipping,
+    deliveryEstimate: formatDeliveryEstimateTR(raw.deliveryEstimate),
+  };
+}
+
 function loadPersistedState(): PersistedSlice {
   const empty: PersistedSlice = {
     bag: [],
@@ -166,8 +200,9 @@ function loadPersistedState(): PersistedSlice {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return empty;
     const parsed = JSON.parse(raw);
+    const rawBag = Array.isArray(parsed.bag) ? parsed.bag : [];
     return {
-      bag: Array.isArray(parsed.bag) ? parsed.bag : [],
+      bag: rawBag.map(sanitizeBagItem),
       likedVideoIds: Array.isArray(parsed.likedVideoIds) ? parsed.likedVideoIds : [],
       followedCreators: Array.isArray(parsed.followedCreators) ? parsed.followedCreators : [],
       customCommentsByVideoId:
@@ -179,6 +214,16 @@ function loadPersistedState(): PersistedSlice {
   } catch {
     return empty;
   }
+}
+
+function loadInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'dark';
 }
 
 function hydrateVideosWithSocialState(
@@ -210,21 +255,6 @@ function getInitialState(): ComfluState {
 
   const firstVideo = mergedVideos[0];
 
-  let welcomeSeen = false;
-  let storedProfile: ComfluUserProfile = { name: 'Misafir', provider: 'guest' };
-  try {
-    welcomeSeen = localStorage.getItem(WELCOME_SEEN_KEY) === 'true';
-    const rawProfile = localStorage.getItem(USER_PROFILE_KEY);
-    if (rawProfile) {
-      const parsed = JSON.parse(rawProfile);
-      if (parsed && typeof parsed.name === 'string') {
-        storedProfile = parsed;
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
-
   return {
     videos: mergedVideos,
     creatorVideos,
@@ -243,7 +273,7 @@ function getInitialState(): ComfluState {
     seenIntro: true,
     introModalOpen: false,
     aboutModalOpen: false,
-    waitlistModal: { open: false, source: 'Early Access' },
+    waitlistModal: { open: false, source: 'Erken Erişim' },
     activeCreatorHandle: null,
     activeTab: 'reels',
     detailsSheetOpen: false,
@@ -251,11 +281,13 @@ function getInitialState(): ComfluState {
     cameraResult: null,
     pendingFrameScan: null,
     toasts: [],
-    region: detectUserRegion(),
-    welcomeOpen: !welcomeSeen,
-    howToUseOpen: false,
+    region: 'GLOBAL',
+    theme: loadInitialTheme(),
+    // Login removed for now; Welcome ("Nasıl Kullanılır + Gizlilik Politikası") auto-opens on EVERY launch
+    welcomeOpen: false,
+    howToUseOpen: true,
     profileOpen: false,
-    userProfile: storedProfile,
+    userProfile: { name: 'Misafir', provider: 'guest' },
   };
 }
 
@@ -271,7 +303,9 @@ function filterVideosByCategory(videos: VideoPost[], category: CategoryFilter): 
 function reducer(state: ComfluState, action: Action): ComfluState {
   switch (action.type) {
     case 'SET_REGION':
-      return { ...state, region: action.region };
+      return { ...state, region: 'GLOBAL' };
+    case 'SET_THEME':
+      return { ...state, theme: action.theme };
     case 'SET_WELCOME_OPEN':
       return { ...state, welcomeOpen: action.open };
     case 'SET_HOWTO_OPEN':
@@ -415,9 +449,9 @@ function reducer(state: ComfluState, action: Action): ComfluState {
       const newComment: VideoComment = {
         id: `cmt-${Date.now()}`,
         author: action.author,
-        handle: `@${action.author.toLowerCase().replace(/[^a-z0-9]/g, '') || 'guest'}`,
+        handle: `@${action.author.toLowerCase().replace(/[^a-z0-9]/g, '') || 'misafir'}`,
         text: action.text,
-        createdAt: 'Just now',
+        createdAt: 'Az önce',
         likes: 0,
       };
       const prevSaved = state.customCommentsByVideoId[action.videoId] || [];
@@ -553,6 +587,8 @@ interface ComfluContextValue {
   creatorMetrics: CreatorMetrics;
   syncFeed: (silent?: boolean) => Promise<void>;
   setRegion: (region: ProductRegion) => void;
+  setTheme: (theme: ThemeMode) => void;
+  toggleTheme: () => void;
   setWelcomeOpen: (open: boolean) => void;
   completeWelcome: (profile?: ComfluUserProfile, triggerHowTo?: boolean) => void;
   setHowToUseOpen: (open: boolean) => void;
@@ -626,6 +662,21 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [state, dispatch] = useReducer(reducer, undefined, getInitialState);
   const scanTimerRef = useRef<number | null>(null);
 
+  // Sync Tailwind v4 `.dark` class and browser theme-color cleanly
+  useEffect(() => {
+    try {
+      const isDark = state.theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      localStorage.setItem(THEME_STORAGE_KEY, state.theme);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', isDark ? '#070709' : '#F5F5F7');
+      }
+    } catch {
+      // ignore
+    }
+  }, [state.theme]);
+
   useEffect(() => {
     try {
       const slice: PersistedSlice = {
@@ -678,7 +729,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       window.setTimeout(() => {
         dispatch({ type: 'DISMISS_TOAST', id });
-      }, 4500);
+      }, 4200);
     },
     []
   );
@@ -699,8 +750,8 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         dispatch({ type: 'APPLY_SYNCED_VIDEOS', videos: result.videos });
         if (!silent) {
           pushToast(
-            result.source === 'remote-r2' ? 'Remote Reels Synced' : 'Verified Reels Synced',
-            `${result.videos.length} moving video Reels ready.`,
+            'Akış Yenilendi',
+            `${result.videos.length} doğrulanmış video güncel USD fiyatlarla hazır.`,
             'emerald'
           );
         }
@@ -808,8 +859,8 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         const best = getBestOffer(product.offers);
         pushToast(
-          `Product Matched · ${product.brand}`,
-          best ? `${product.name} · Best Price on ${best.store}` : product.name,
+          `Ürün Eşleşti · ${product.brand}`,
+          best ? `${canonicalizeProductTitle(product.name)} · En İyi Fiyat: ${best.store}` : product.name,
           'emerald'
         );
       }, 360);
@@ -946,7 +997,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const alreadyFollowing = state.followedCreators.includes(handle);
       dispatch({ type: 'TOGGLE_FOLLOW_CREATOR', handle });
       pushToast(
-        alreadyFollowing ? 'Unfollowed' : 'Following',
+        alreadyFollowing ? 'Takipten Çıkıldı' : 'Takip Ediliyor',
         creatorName ? `${creatorName} (${handle})` : handle,
         alreadyFollowing ? 'default' : 'brand'
       );
@@ -971,43 +1022,53 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const chosenOffer = offer ?? getBestOffer(product.offers);
       if (!chosenOffer) return;
 
-      const bagItem: BagItem = {
-        id: `${product.id}-${chosenOffer.store}`,
+      const cleanName = canonicalizeProductTitle(product.name);
+      const realisticPrice = enforceRealisticUSDPrice(cleanName, chosenOffer.price);
+      const cleanStore = String(chosenOffer.store || 'Amazon').replace(/\s+TR$/i, '');
+
+      const bagItem: BagItem = sanitizeBagItem({
+        id: `${product.id}-${cleanStore}`,
         productId: product.id,
         videoId,
-        productName: product.name,
+        productName: cleanName,
         brand: product.brand,
         variant: product.variant,
         imageUrl: product.imageUrl,
         focalPoint: product.focalPoint,
-        store: chosenOffer.store,
-        price: chosenOffer.price,
-        currency: chosenOffer.currency || (state.region === 'TR' ? 'TRY' : 'USD'),
-        shippingCost: chosenOffer.shippingCost,
-        deliveryEstimate: chosenOffer.deliveryEstimate,
+        store: cleanStore,
+        price: realisticPrice,
+        currency: 'USD',
+        shippingCost: chosenOffer.shippingCost || 0,
+        deliveryEstimate: formatDeliveryEstimateTR(
+          chosenOffer.deliveryEstimate,
+          chosenOffer.deliveryDays
+        ),
         stockStatus: getStockStatus(chosenOffer),
         sellerTrustScore: getSellerTrustScore(chosenOffer),
         url: chosenOffer.url,
         addedAt: new Date().toISOString(),
         priceUpdatedAt: product.priceUpdatedAt || new Date().toISOString(),
-      };
+      });
 
       dispatch({ type: 'ADD_TO_BAG', item: bagItem });
-      pushToast('Added to Saved Bag', `${product.name} · ${chosenOffer.store}`, 'brand');
+      pushToast('Kaydedilenlere Eklendi', `${cleanName} · ${cleanStore}`, 'brand');
     },
-    [pushToast, state.region]
+    [pushToast]
   );
 
   const addCustomItemToBag = useCallback(
     (item: Omit<BagItem, 'id' | 'addedAt'>) => {
-      const bagItem: BagItem = {
+      const cleanName = canonicalizeProductTitle(item.productName);
+      const bagItem: BagItem = sanitizeBagItem({
         ...item,
+        productName: cleanName,
+        currency: 'USD',
         id: `${item.productId}-${item.store}`,
         addedAt: new Date().toISOString(),
         priceUpdatedAt: item.priceUpdatedAt || new Date().toISOString(),
-      };
+      });
       dispatch({ type: 'ADD_TO_BAG', item: bagItem });
-      pushToast('Added to Saved Bag', `${item.productName} · ${item.store}`, 'brand');
+      pushToast('Kaydedilenlere Eklendi', `${bagItem.productName} · ${bagItem.store}`, 'brand');
     },
     [pushToast]
   );
@@ -1023,18 +1084,20 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const buildCreatorEntry = (input: PublishCreatorVideoInput, idx = 0) => {
     const id = `creator-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+    const cleanProd = canonicalizeProductTitle(input.productName || input.title);
+    const realisticPrice = enforceRealisticUSDPrice(cleanProd, input.price, input.category);
     const creatorVideo: CreatorPublishedVideo = {
       id,
       youtubeId: input.youtubeId,
       videoUrl: input.videoUrl,
       posterUrl: input.posterUrl,
-      title: input.title,
+      title: cleanProd,
       channelName: input.channelName,
       category: input.category,
-      productName: input.productName,
+      productName: cleanProd,
       matchType: input.matchType,
       store: input.store,
-      price: input.price,
+      price: realisticPrice,
       storeUrl: input.storeUrl,
       isAffiliateSponsored: input.isAffiliateSponsored,
       createdAt: new Date().toISOString(),
@@ -1052,11 +1115,11 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const entry = buildCreatorEntry(input, 0);
       dispatch({ type: 'ADD_CREATOR_VIDEOS', entries: [entry] });
       pushToast(
-        'Published to Feed',
-        `${entry.creatorVideo.title} is now live with ${entry.creatorVideo.productName}.`,
+        'Akışta Yayınlandı',
+        `${entry.creatorVideo.productName} canlı akışa eklendi.`,
         'emerald',
         {
-          actionLabel: 'View in Feed',
+          actionLabel: 'Akışta Gör',
           onAction: () =>
             dispatch({ type: 'OPEN_VIDEO_IN_FEED', videoId: entry.creatorVideo.id }),
         }
@@ -1073,13 +1136,13 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       dispatch({ type: 'ADD_CREATOR_VIDEOS', entries });
       const firstId = entries[0].creatorVideo.id;
       pushToast(
-        `Added ${entries.length} ${entries.length === 1 ? 'Reel' : 'Reels'} to Feed`,
+        `${entries.length} Video Akışa Eklendi`,
         entries.length === 1
           ? entries[0].creatorVideo.productName
-          : `${entries[0].creatorVideo.productName} and ${entries.length - 1} more`,
+          : `${entries[0].creatorVideo.productName} ve ${entries.length - 1} ürün daha`,
         'emerald',
         {
-          actionLabel: 'View in Feed',
+          actionLabel: 'Akışta Gör',
           onAction: () => dispatch({ type: 'OPEN_VIDEO_IN_FEED', videoId: firstId }),
         }
       );
@@ -1091,7 +1154,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deleteCreatorVideo = useCallback(
     (id: string) => {
       dispatch({ type: 'DELETE_CREATOR_VIDEO', id });
-      pushToast('Video Removed', 'Removed from Creator Studio and live Feed.', 'default');
+      pushToast('Video Kaldırıldı', 'Creator Studio ve canlı akıştan silindi.', 'default');
     },
     [pushToast]
   );
@@ -1100,6 +1163,14 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!videoId) return;
     dispatch({ type: 'INCREMENT_CREATOR_METRIC', videoId, field: 'clicksCount' });
   }, []);
+
+  const setTheme = useCallback((theme: ThemeMode) => {
+    dispatch({ type: 'SET_THEME', theme });
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    dispatch({ type: 'SET_THEME', theme: state.theme === 'dark' ? 'light' : 'dark' });
+  }, [state.theme]);
 
   const value: ComfluContextValue = {
     state,
@@ -1114,37 +1185,22 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       saveRegionPreference(region);
       dispatch({ type: 'SET_REGION', region });
     },
+    setTheme,
+    toggleTheme,
     setWelcomeOpen: (open) => dispatch({ type: 'SET_WELCOME_OPEN', open }),
-    completeWelcome: (profile, triggerHowTo = true) => {
-      const nextProfile: ComfluUserProfile = profile ?? { name: 'Misafir', provider: 'guest' };
+    completeWelcome: () => {
       try {
-        localStorage.setItem(WELCOME_SEEN_KEY, 'true');
         localStorage.setItem('comflu_legal_accepted', 'true');
-        localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(nextProfile));
       } catch {
-        // ignore storage errors
+        // ignore
       }
-      dispatch({ type: 'SET_USER_PROFILE', profile: nextProfile });
       dispatch({ type: 'SET_WELCOME_OPEN', open: false });
-
-      if (triggerHowTo) {
-        let howToSeen = false;
-        try {
-          howToSeen = localStorage.getItem(HOWTO_SEEN_KEY) === 'true';
-        } catch {
-          howToSeen = false;
-        }
-        if (!howToSeen) {
-          window.setTimeout(() => {
-            dispatch({ type: 'SET_HOWTO_OPEN', open: true });
-          }, 220);
-        }
-      }
+      dispatch({ type: 'SET_HOWTO_OPEN', open: false });
     },
     setHowToUseOpen: (open) => dispatch({ type: 'SET_HOWTO_OPEN', open }),
     dismissHowToUse: () => {
       try {
-        localStorage.setItem(HOWTO_SEEN_KEY, 'true');
+        localStorage.setItem('comflu_legal_accepted', 'true');
       } catch {
         // ignore
       }
@@ -1169,7 +1225,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIntroModalOpen: (open, markSeen) =>
       dispatch({ type: 'SET_INTRO_MODAL_OPEN', open, markSeen }),
     setAboutModalOpen: (open) => dispatch({ type: 'SET_ABOUT_MODAL_OPEN', open }),
-    openWaitlistModal: (source = 'Early Access') =>
+    openWaitlistModal: (source = 'Erken Erişim') =>
       dispatch({ type: 'SET_WAITLIST_MODAL', open: true, source }),
     closeWaitlistModal: () => dispatch({ type: 'SET_WAITLIST_MODAL', open: false }),
     setCameraResult: (result) => dispatch({ type: 'SET_CAMERA_RESULT', result }),

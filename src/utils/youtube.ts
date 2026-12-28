@@ -56,12 +56,16 @@ export function isDirectMp4Url(rawInput: string): boolean {
   return /\.(mp4|mov|webm|m4v)(\?.*)?$/i.test(trimmed);
 }
 
-export function buildMaskedYouTubeEmbedUrl(videoId: string): string {
+export function buildMaskedYouTubeEmbedUrl(videoId: string, autoplay = true): string {
+  const originParam =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `&origin=${encodeURIComponent(window.location.origin)}`
+      : '';
   return `https://www.youtube.com/embed/${encodeURIComponent(
     videoId
-  )}?autoplay=1&mute=1&loop=1&playlist=${encodeURIComponent(
+  )}?autoplay=${autoplay ? '1' : '0'}&mute=1&loop=1&playlist=${encodeURIComponent(
     videoId
-  )}&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&fs=0&disablekb=1&enablejsapi=1`;
+  )}&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&fs=0&disablekb=1&enablejsapi=1${originParam}`;
 }
 
 export function getYouTubeThumbnailUrl(videoId: string): string {

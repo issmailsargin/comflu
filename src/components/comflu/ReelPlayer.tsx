@@ -1,40 +1,82 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { buildMaskedYouTubeEmbedUrl } from '../../utils/youtube';
+import { Volume2, VolumeX } from 'lucide-react';
+import { buildMaskedYouTubeEmbedUrl, getYouTubeThumbnailUrl } from '../../utils/youtube';
+import { verifyYouTubeEmbeddable } from '../../services/youtubeFeedService';
 
 interface ReelPlayerProps {
   youtubeId?: string;
   mp4Url?: string;
+  posterUrl?: string;
   isActive: boolean;
+  shouldMountMedia: boolean;
+  isMuted: boolean;
+  onToggleMute: () => void;
   title: string;
   channelName: string;
-  onPlayingChange?: (playing: boolean) => void;
+  onUnavailable?: (youtubeId: string) => void;
   mp4ElementRef?: React.MutableRefObject<HTMLVideoElement | null>;
 }
+
+const YOUTUBE_UNAVAILABLE_ERROR_CODES = new Set([2, 5, 100, 101, 150]);
 
 export const ReelPlayer: React.FC<ReelPlayerProps> = ({
   youtubeId,
   mp4Url,
+  posterUrl,
   isActive,
+  shouldMountMedia,
+  isMuted,
+  onToggleMute,
   title,
   channelName,
-  onPlayingChange,
+  onUnavailable,
   mp4ElementRef,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const pulseTimerRef = useRef<number | null>(null);
+  const badgeTimerRef = useRef<number | null>(null);
+  const reportedErrorRef = useRef(false);
 
-  const [isMuted, setIsMuted] = useState(true);
-  const [isPlaying, setIsPlaying] = useState(true);
+  // Lock initial autoplay param per mounted iframe so activating a pre-warmed slide never reloads it
+  const initialAutoplayRef = useRef<boolean>(isActive);
+  const wasMountedRef = useRef<boolean>(shouldMountMedia);
+  const prevYoutubeIdRef = useRef<string | undefined>(youtubeId);
+  const isActiveRef = useRef<boolean>(isActive);
+  const isMutedRef = useRef<boolean>(isMuted);
+
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [mp4Failed, setMp4Failed] = useState(false);
-  const [tapPulse, setTapPulse] = useState<{ icon: 'play' | 'pause'; key: number } | null>(null);
+  const [soundBadgeVisible, setSoundBadgeVisible] = useState(false);
+
+  if (
+    (shouldMountMedia && !wasMountedRef.current) ||
+    prevYoutubeIdRef.current !== youtubeId
+  ) {
+    initialAutoplayRef.current = isActive;
+  }
+  wasMountedRef.current = shouldMountMedia;
+  prevYoutubeIdRef.current = youtubeId;
+  isActiveRef.current = isActive;
+  isMutedRef.current = isMuted;
 
   const hasYouTube = Boolean(youtubeId);
   const hasMp4 = Boolean(!youtubeId && mp4Url && !mp4Failed);
+  const resolvedPoster =
+    posterUrl || (youtubeId ? getYouTubeThumbnailUrl(youtubeId) : undefined);
 
-  const sendYouTubeCommand = useCallback((func: string) => {
+  // Reset iframe loaded flag whenever media unmounts or switches ID
+  useEffect(() => {
+    if (!shouldMountMedia) {
+      setIframeLoaded(false);
+    }
+  }, [shouldMountMedia, youtubeId]);
+
+  useEffect(() => {
+    reportedErrorRef.current = false;
+    setMp4Failed(false);
+  }, [youtubeId, mp4Url]);
+
+  const sendYouTubeCommand = useCallback((func: string, args: unknown = '') => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     try {
@@ -42,7 +84,7 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({
         JSON.stringify({
           event: 'command',
           func,
-          args: '',
+          args,
         }),
         '*'
       );
@@ -51,113 +93,169 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({
     }
   }, []);
 
-  const triggerTapPulse = (icon: 'play' | 'pause') => {
-    if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
-    setTapPulse({ icon, key: Date.now() });
-    pulseTimerRef.current = window.setTimeout(() => {
-      setTapPulse(null);
-    }, 250);
-  };
+  const triggerUnavailable = useCallback(() => {
+    if (!youtubeId || reportedErrorRef.current) return;
+    reportedErrorRef.current = true;
+    onUnavailable?.(youtubeId);
+  }, [youtubeId, onUnavailable]);
 
+  // oEmbed pre-check for active/near-active YouTube slides so broken IDs auto-skip silently
   useEffect(() => {
-    setMp4Failed(false);
-  }, [mp4Url]);
+    if (!hasYouTube || !youtubeId || !shouldMountMedia) return;
+    let cancelled = false;
 
-  // Reset play state cleanly whenever this Reel activates/deactivates
-  useEffect(() => {
-    if (!isActive) {
-      setIframeLoaded(false);
-      setIsPlaying(false);
-      onPlayingChange?.(false);
-      if (videoRef.current) {
-        videoRef.current.pause();
+    verifyYouTubeEmbeddable(youtubeId).then((ok) => {
+      if (!cancelled && !ok) {
+        triggerUnavailable();
       }
-      return;
-    }
+    });
 
-    setIsPlaying(true);
-    onPlayingChange?.(true);
+    return () => {
+      cancelled = true;
+    };
+  }, [hasYouTube, youtubeId, shouldMountMedia, triggerUnavailable]);
+
+  // Listen to YouTube IFrame API postMessage onError events for this iframe
+  useEffect(() => {
+    if (!hasYouTube || !youtubeId || !shouldMountMedia) return;
+
+    const handleMessage = (event: MessageEvent) => {
+      if (
+        typeof event.origin !== 'string' ||
+        (!event.origin.includes('youtube.com') && !event.origin.includes('youtube-nocookie.com'))
+      ) {
+        return;
+      }
+      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) {
+        return;
+      }
+
+      let payload: Record<string, unknown> | null = null;
+      if (typeof event.data === 'string') {
+        try {
+          payload = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+      } else if (event.data && typeof event.data === 'object') {
+        payload = event.data as Record<string, unknown>;
+      }
+
+      if (!payload) return;
+
+      if (payload.event === 'onError') {
+        const code = Number(payload.info);
+        if (YOUTUBE_UNAVAILABLE_ERROR_CODES.has(code)) {
+          triggerUnavailable();
+        }
+      } else if (
+        payload.event === 'infoDelivery' &&
+        payload.info &&
+        typeof payload.info === 'object'
+      ) {
+        const infoObj = payload.info as Record<string, unknown>;
+        const errCode = Number(infoObj.errorCode ?? infoObj.videoError);
+        if (YOUTUBE_UNAVAILABLE_ERROR_CODES.has(errCode)) {
+          triggerUnavailable();
+        }
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [hasYouTube, youtubeId, shouldMountMedia, triggerUnavailable]);
+
+  // Instant autoplay when active & strict pause + mute when off-screen
+  useEffect(() => {
+    if (hasYouTube && shouldMountMedia && iframeLoaded) {
+      if (isActive) {
+        sendYouTubeCommand(isMuted ? 'mute' : 'unMute');
+        sendYouTubeCommand('playVideo');
+      } else {
+        sendYouTubeCommand('mute');
+        sendYouTubeCommand('pauseVideo');
+      }
+    }
 
     if (hasMp4 && videoRef.current) {
       const el = videoRef.current;
-      el.muted = isMuted;
-      const playPromise = el.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-          .then(() => {
-            setIsPlaying(true);
-            onPlayingChange?.(true);
-          })
-          .catch(() => {
+      if (!isActive) {
+        el.muted = true;
+        el.pause();
+      } else {
+        el.muted = isMuted;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
             el.muted = true;
-            setIsMuted(true);
-            el.play()
-              .then(() => {
-                setIsPlaying(true);
-                onPlayingChange?.(true);
-              })
-              .catch(() => {
-                setIsPlaying(false);
-                onPlayingChange?.(false);
-              });
+            const retry = el.play();
+            if (retry && typeof retry.catch === 'function') retry.catch(() => {});
           });
+        }
       }
     }
-  }, [isActive, hasMp4, youtubeId]);
+  }, [isActive, isMuted, hasYouTube, hasMp4, shouldMountMedia, iframeLoaded, sendYouTubeCommand]);
 
   useEffect(() => {
     return () => {
-      if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
+      if (badgeTimerRef.current) window.clearTimeout(badgeTimerRef.current);
     };
+  }, []);
+
+  const flashCornerSoundBadge = useCallback(() => {
+    if (badgeTimerRef.current) window.clearTimeout(badgeTimerRef.current);
+    setSoundBadgeVisible(true);
+    badgeTimerRef.current = window.setTimeout(() => {
+      setSoundBadgeVisible(false);
+    }, 1350);
   }, []);
 
   const handleIframeLoad = () => {
     setIframeLoaded(true);
-    if (!isMuted) {
-      window.setTimeout(() => sendYouTubeCommand('unMute'), 120);
+    const win = iframeRef.current?.contentWindow;
+    if (win) {
+      try {
+        win.postMessage(JSON.stringify({ event: 'listening', id: youtubeId }), '*');
+      } catch {
+        // Ignore
+      }
     }
-    if (!isPlaying) {
-      window.setTimeout(() => sendYouTubeCommand('pauseVideo'), 120);
+    sendYouTubeCommand('addEventListener', ['onError']);
+
+    if (isActiveRef.current) {
+      window.setTimeout(() => {
+        sendYouTubeCommand(isMutedRef.current ? 'mute' : 'unMute');
+        sendYouTubeCommand('playVideo');
+      }, 60);
+    } else {
+      window.setTimeout(() => {
+        sendYouTubeCommand('mute');
+        sendYouTubeCommand('pauseVideo');
+      }, 60);
     }
   };
 
-  const handleTogglePlayPause = (e: React.MouseEvent) => {
+  // Single tap anywhere on the clean video frame toggles Mute/Unmute (never pauses or blocks)
+  const handleFrameTap = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isActive) return;
 
-    const nextPlaying = !isPlaying;
-    setIsPlaying(nextPlaying);
-    onPlayingChange?.(nextPlaying);
-    triggerTapPulse(nextPlaying ? 'play' : 'pause');
-
-    if (hasYouTube) {
-      sendYouTubeCommand(nextPlaying ? 'playVideo' : 'pauseVideo');
-      return;
-    }
-
-    if (hasMp4 && videoRef.current) {
-      const el = videoRef.current;
-      if (nextPlaying) {
-        const p = el.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      } else {
-        el.pause();
-      }
-    }
-  };
-
-  const handleToggleMute = (e: React.MouseEvent) => {
-    e.stopPropagation();
     const nextMuted = !isMuted;
-    setIsMuted(nextMuted);
+    onToggleMute();
+    flashCornerSoundBadge();
 
     if (hasYouTube) {
       sendYouTubeCommand(nextMuted ? 'mute' : 'unMute');
+      sendYouTubeCommand('playVideo');
       return;
     }
 
     if (hasMp4 && videoRef.current) {
       videoRef.current.muted = nextMuted;
+      if (videoRef.current.paused) {
+        const p = videoRef.current.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
     }
   };
 
@@ -168,134 +266,95 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({
     }
   };
 
+  const embedUrl =
+    hasYouTube && youtubeId
+      ? buildMaskedYouTubeEmbedUrl(youtubeId, initialAutoplayRef.current)
+      : '';
+
   return (
-    <div className="relative h-full w-full overflow-hidden bg-slate-950 select-none">
-      {/* Moving Video Layer — NEVER static photo placeholders */}
-      {hasYouTube ? (
-        isActive ? (
-          <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-slate-950">
-            <iframe
-              key={youtubeId}
-              ref={iframeRef}
-              src={buildMaskedYouTubeEmbedUrl(youtubeId!)}
-              title={title}
-              allow="autoplay; encrypted-media; accelerometer; gyroscope; picture-in-picture"
-              referrerPolicy="strict-origin-when-cross-origin"
-              onLoad={handleIframeLoad}
-              tabIndex={-1}
-              className="pointer-events-none h-full w-full scale-[1.22] border-0"
-            />
-            {!iframeLoaded && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-slate-950">
-                <Loader2 className="h-6 w-6 animate-spin text-blue-400" />
-                <span className="max-w-[75%] truncate text-[11px] font-medium text-white/75">
-                  Loading {channelName}...
-                </span>
-              </div>
-            )}
-          </div>
-        ) : (
-          /* Inactive off-screen slide: sleek dark video-queued surface (no static <img>) */
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-slate-900 via-slate-950 to-black px-6 text-center">
-            <div className="h-8 w-8 rounded-full border-2 border-white/15 border-t-blue-400/80 animate-spin" />
-            <p className="line-clamp-2 text-xs font-semibold text-white/75">{title}</p>
-            <p className="text-[11px] text-white/45">{channelName}</p>
-          </div>
-        )
-      ) : hasMp4 ? (
+    <div className="relative h-full w-full overflow-hidden bg-black select-none">
+      {/* Lightweight Thumbnail Layer (always ready behind iframe & used for virtualized slides outside ±1) */}
+      {resolvedPoster && (!shouldMountMedia || (hasYouTube && !iframeLoaded)) && (
+        <img
+          src={resolvedPoster}
+          alt={title}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover opacity-80"
+        />
+      )}
+
+      {/* Virtualized Media Layer: ONLY mounts iframe/video when within currentIndex ± 1 */}
+      {shouldMountMedia && hasYouTube && youtubeId ? (
+        <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-black">
+          <iframe
+            key={youtubeId}
+            ref={iframeRef}
+            src={embedUrl}
+            title={`${title} · ${channelName}`}
+            allow="autoplay; encrypted-media; accelerometer; gyroscope; picture-in-picture"
+            referrerPolicy="strict-origin-when-cross-origin"
+            onLoad={handleIframeLoad}
+            onError={triggerUnavailable}
+            tabIndex={-1}
+            className={`pointer-events-none h-full w-full scale-[1.22] border-0 transition-opacity duration-200 ${
+              iframeLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        </div>
+      ) : shouldMountMedia && hasMp4 ? (
         <video
           ref={setMp4Ref}
           src={mp4Url}
-          autoPlay
+          autoPlay={isActive}
           loop
-          muted={isMuted}
+          muted={isMuted || !isActive}
           playsInline
           disablePictureInPicture
-          preload="auto"
+          preload="metadata"
           crossOrigin="anonymous"
           {...({ 'webkit-playsinline': 'true' } as Record<string, string>)}
-          onPlay={() => {
-            setIsPlaying(true);
-            onPlayingChange?.(true);
-          }}
-          onPause={() => {
-            setIsPlaying(false);
-            onPlayingChange?.(false);
-          }}
           onError={() => setMp4Failed(true)}
           className="h-full w-full object-cover"
         />
       ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-950 px-6 text-center">
-          <p className="text-xs font-semibold text-white/80">{title}</p>
-          <p className="text-[11px] text-white/50">
-            Video stream temporarily unavailable. Swipe to continue browsing.
-          </p>
-        </div>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/70" />
       )}
 
-      {/* Transparent Click-Capture Overlay Above Iframe (z-10) so YouTube UI never sees taps/hovers */}
+      {/* Full-Frame Transparent Gesture Overlay (prevents iframe scroll-hijacking; single tap toggles Mute/Unmute) */}
       <div
         role="button"
-        tabIndex={0}
-        aria-label={isPlaying ? 'Pause video' : 'Play video'}
-        onClick={handleTogglePlayPause}
-        onKeyDown={(e) => {
-          if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            handleTogglePlayPause(e as unknown as React.MouseEvent);
-          }
-        }}
-        className="absolute inset-0 z-10 cursor-pointer touch-manipulation"
+        tabIndex={-1}
+        aria-label={isMuted ? 'Sesi açmak için dokun' : 'Sessize almak için dokun'}
+        onClick={handleFrameTap}
+        className="pointer-events-auto absolute inset-0 z-10 cursor-pointer touch-pan-y"
       />
 
-      {/* Sleek Translucent Dark Comflu Pause Overlay (no backdrop-filter over video/iframe for WebKit) */}
-      {isActive && !isPlaying && (
-        <div
-          onClick={handleTogglePlayPause}
-          className="absolute inset-0 z-20 flex cursor-pointer touch-manipulation flex-col items-center justify-center gap-3 bg-slate-950/70 transition-opacity duration-200"
+      {/* Tiny Auto-Fading Corner Sound Badge (Zero Center Clutter) */}
+      {isActive && (
+        <button
+          type="button"
+          onClick={handleFrameTap}
+          onTouchStart={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          aria-label={isMuted ? 'Sesi Aç' : 'Sessize Al'}
+          className={`pointer-events-auto absolute right-3 top-3 z-30 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md transition-opacity duration-300 active:scale-[0.95] ${
+            soundBadgeVisible ? 'opacity-100' : 'opacity-45 hover:opacity-95'
+          }`}
         >
-          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white shadow-lg transition-transform hover:scale-105">
-            <Play className="h-7 w-7 translate-x-0.5 fill-white" />
-          </span>
-          <span className="text-xs font-semibold tracking-wide text-white/90">
-            Paused · Tap to resume
-          </span>
-        </div>
+          {isMuted ? (
+            <VolumeX className="h-3.5 w-3.5 text-white/85" />
+          ) : (
+            <Volume2 className="h-3.5 w-3.5 text-[#3B82F6]" />
+          )}
+          {soundBadgeVisible && (
+            <span className="pr-0.5 text-[10px] tracking-tight">
+              {isMuted ? 'Sessiz' : 'Ses Açık'}
+            </span>
+          )}
+        </button>
       )}
-
-      {/* Brief 250ms Tap Pulse on Play/Pause toggle */}
-      {tapPulse && isPlaying && (
-        <div
-          key={tapPulse.key}
-          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
-        >
-          <span className="animate-tap-pulse flex h-14 w-14 items-center justify-center rounded-full bg-slate-950/65 text-white">
-            {tapPulse.icon === 'play' ? (
-              <Play className="h-6 w-6 translate-x-0.5 fill-white" />
-            ) : (
-              <Pause className="h-6 w-6 fill-white" />
-            )}
-          </span>
-        </div>
-      )}
-
-      {/* Top-Right Sleek Floating Mute/Unmute Toggle (36px x 36px circle) */}
-      <button
-        type="button"
-        onClick={handleToggleMute}
-        onTouchStart={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
-        aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-        title={isMuted ? 'Sesi Aç' : 'Sessize Al'}
-        className="absolute right-3 top-3 z-30 flex h-9 w-9 touch-manipulation items-center justify-center rounded-full border border-white/15 bg-[#111216]/85 text-white shadow-lg transition-all ease-comflu hover:border-white/30 active:scale-[0.96]"
-      >
-        {isMuted ? (
-          <VolumeX className="h-4 w-4 text-white/80" />
-        ) : (
-          <Volume2 className="h-4 w-4 text-[#3B82F6]" />
-        )}
-      </button>
     </div>
   );
 };

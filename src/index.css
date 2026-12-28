@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
@@ -17,11 +18,19 @@
   #root {
     height: 100%;
     width: 100%;
-    background-color: #070709;
-    color: #ffffff;
+    background-color: #f5f5f7;
+    color: #0b0b0f;
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
     overflow: hidden;
     overflow-x: hidden;
+    transition: background-color 250ms cubic-bezier(0.22, 1, 0.36, 1), color 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background-color: #070709;
+    color: #ffffff;
   }
 
   h1,
@@ -51,15 +60,23 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(11, 11, 15, 0.16);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
+  background: rgba(11, 11, 15, 0.3);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* Comflu Obsidian + Electric Sapphire Silky Motion System */
+/* Comflu Dual-Theme + Electric Sapphire Silky Motion System */
 .ease-comflu {
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -76,7 +93,7 @@
   background: linear-gradient(
     115deg,
     transparent 20%,
-    rgba(255, 255, 255, 0.14) 48%,
+    rgba(255, 255, 255, 0.18) 48%,
     transparent 75%
   );
   transform: translateX(-120%);
@@ -151,9 +168,56 @@
   }
 }
 
+@keyframes ar-laser-sweep {
+  0% {
+    top: 4%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    top: 94%;
+    opacity: 0;
+  }
+}
+
+@keyframes ar-bracket-lock {
+  0% {
+    transform: scale(1.16);
+    opacity: 0;
+  }
+  35% {
+    transform: scale(0.98);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+}
+
+@keyframes modal-spring {
+  0% {
+    transform: translateY(16px) scale(0.96);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
 @keyframes sheet-rise {
   0% {
-    transform: translateY(28px) scale(0.985);
+    transform: translateY(24px) scale(0.97);
     opacity: 0;
   }
   100% {
@@ -164,7 +228,7 @@
 
 @keyframes card-enter {
   0% {
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(12px) scale(0.985);
     opacity: 0;
   }
   100% {
@@ -242,6 +306,17 @@
   }
 }
 
+@keyframes check-draw {
+  0% {
+    stroke-dashoffset: 48;
+    opacity: 0.2;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
 .animate-aperture-contract {
   animation: aperture-contract 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -260,6 +335,18 @@
 
 .animate-scan-beam {
   animation: scan-beam 1.65s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-ar-laser {
+  animation: ar-laser-sweep 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-ar-bracket {
+  animation: ar-bracket-lock 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-modal-spring {
+  animation: modal-spring 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-sheet-rise {
@@ -294,17 +381,26 @@
   animation: tap-pulse 250ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.animate-check-draw {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: check-draw 420ms cubic-bezier(0.22, 1, 0.36, 1) 100ms forwards;
+}
+
 .stagger-1 {
   animation-delay: 40ms;
 }
 .stagger-2 {
-  animation-delay: 85ms;
+  animation-delay: 80ms;
 }
 .stagger-3 {
-  animation-delay: 130ms;
+  animation-delay: 120ms;
 }
 .stagger-4 {
-  animation-delay: 175ms;
+  animation-delay: 160ms;
+}
+.stagger-5 {
+  animation-delay: 200ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -313,6 +409,9 @@
   .animate-reticle-orbit,
   .animate-reticle-breathe,
   .animate-scan-beam,
+  .animate-ar-laser,
+  .animate-ar-bracket,
+  .animate-modal-spring,
   .animate-sheet-rise,
   .animate-card-enter,
   .animate-fade-in,
@@ -320,7 +419,9 @@
   .animate-float-gentle,
   .animate-horizon-breathe,
   .animate-swipe-up,
-  .animate-tap-pulse {
+  .animate-tap-pulse,
+  .animate-check-draw {
     animation: none !important;
+    stroke-dashoffset: 0 !important;
   }
 }

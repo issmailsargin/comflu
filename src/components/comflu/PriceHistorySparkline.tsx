@@ -1,7 +1,8 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, ShieldCheck, Sparkles, TrendingDown } from 'lucide-react';
 import { PriceHistoryPoint, ProductRegion, WorthBreakdown } from '../../types/commerce';
-import { analyzeDiscountAuthenticity, formatRegionalPrice } from '../../utils/regionPricing';
+import { formatUSD } from '../../utils/pricing';
+import { analyzeDiscountAuthenticity } from '../../utils/regionPricing';
 
 interface PriceHistorySparklineProps {
   valueScore: number;
@@ -21,8 +22,6 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
   worthBreakdown,
   priceHistory30d,
   priceHistory,
-  region = 'GLOBAL',
-  currency = 'USD',
   currentLowest,
   aiComment,
 }) => {
@@ -34,7 +33,7 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
           return {
             date: new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10),
             lowestPrice: val,
-            store: region === 'TR' ? 'Piyasa En Düşük' : 'Market Low',
+            store: 'Piyasa En Düşük',
           };
         });
 
@@ -69,60 +68,52 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
   const last = coords[coords.length - 1];
   const dropFromHigh = Math.max(0, maxVal - currentVal);
 
-  const resolvedRegion: ProductRegion = region === 'TR' ? 'TR' : 'GLOBAL';
-  const resolvedCurrency: 'TRY' | 'USD' = currency === 'TRY' ? 'TRY' : 'USD';
-
-  const authenticity = analyzeDiscountAuthenticity(
-    currentVal,
-    historyPoints,
-    resolvedRegion,
-    resolvedCurrency
-  );
+  const authenticity = analyzeDiscountAuthenticity(currentVal, historyPoints, 'GLOBAL', 'USD');
 
   const isFake = authenticity.status === 'fake_discount';
   const isReal = authenticity.status === 'real_discount';
   const strokeColor = isFake ? '#F59E0B' : '#10B981';
 
   const metrics = [
-    { label: resolvedRegion === 'TR' ? 'Kalite' : 'Quality', score: worthBreakdown.quality },
-    { label: resolvedRegion === 'TR' ? 'Fiyat/Perf.' : 'Value', score: worthBreakdown.value },
-    { label: resolvedRegion === 'TR' ? 'Memnuniyet' : 'Satisfaction', score: worthBreakdown.satisfaction },
-    { label: resolvedRegion === 'TR' ? 'Trend' : 'Trend', score: worthBreakdown.trend },
+    { label: 'Kalite', score: worthBreakdown.quality },
+    { label: 'Fiyat/Perf.', score: worthBreakdown.value },
+    { label: 'Memnuniyet', score: worthBreakdown.satisfaction },
+    { label: 'Trend', score: worthBreakdown.trend },
   ];
 
   return (
-    <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-white">
+    <div className="space-y-3 rounded-2xl border border-black/[0.08] bg-[#F8F9FB] p-4 text-[#0B0B0F] transition-colors duration-250 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-white">
       {/* Top Worth the Price? & Trust Rating Row */}
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-[10px] font-bold tracking-wider text-[#9CA3AF] uppercase">
-            {resolvedRegion === 'TR' ? 'Değer mi?' : 'Worth the Hype?'}
+          <p className="text-[10px] font-bold tracking-wider text-[#52525B] uppercase dark:text-[#9CA3AF]">
+            Değer mi?
           </p>
           <div className="mt-0.5 flex items-baseline gap-1.5">
-            <span className="font-mono text-xl font-bold text-white tabular-nums">
+            <span className="font-mono text-xl font-bold text-[#0B0B0F] tabular-nums dark:text-white">
               {valueScore.toFixed(1)}
             </span>
-            <span className="text-xs font-medium text-[#9CA3AF]">
-              {resolvedRegion === 'TR' ? '/ 10 Fiyat Skoru' : '/ 10 Value Score'}
+            <span className="text-xs font-medium text-[#52525B] dark:text-[#9CA3AF]">
+              / 10 Fiyat Skoru
             </span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#10B981]/30 bg-[#10B981]/10 px-3 py-1.5 text-right">
-          <p className="inline-flex items-center gap-1 text-[10px] font-bold text-[#10B981] uppercase">
+        <div className="rounded-xl border border-[#059669]/25 bg-[#059669]/10 px-3 py-1.5 text-right dark:border-[#10B981]/30 dark:bg-[#10B981]/10">
+          <p className="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669] uppercase dark:text-[#10B981]">
             <ShieldCheck className="h-3 w-3" />
-            {resolvedRegion === 'TR' ? 'Güven Skoru' : 'Trust Rating'}
+            Güven Skoru
           </p>
-          <p className="font-mono text-sm font-bold text-white tabular-nums">
-            %{trustRating} {resolvedRegion === 'TR' ? 'Doğrulandı' : 'Verified'}
+          <p className="font-mono text-sm font-bold text-[#0B0B0F] tabular-nums dark:text-white">
+            %{trustRating} Doğrulandı
           </p>
         </div>
       </div>
 
       {/* AI Price & Product Verdict */}
       {aiComment && (
-        <div className="flex items-start gap-2 rounded-xl border border-white/[0.08] bg-[#070709]/80 px-3 py-2.5 text-xs text-white/85">
-          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#3B82F6]" />
+        <div className="flex items-start gap-2 rounded-xl border border-black/[0.07] bg-white px-3 py-2.5 text-xs text-[#0B0B0F]/85 dark:border-white/[0.08] dark:bg-[#070709]/80 dark:text-white/85">
+          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2563EB] dark:text-[#3B82F6]" />
           <p className="leading-relaxed">{aiComment}</p>
         </div>
       )}
@@ -132,14 +123,14 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
         {metrics.map((m) => (
           <div key={m.label}>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-[#9CA3AF]">{m.label}</span>
-              <span className="font-mono font-semibold text-white tabular-nums">
+              <span className="font-medium text-[#52525B] dark:text-[#9CA3AF]">{m.label}</span>
+              <span className="font-mono font-semibold text-[#0B0B0F] tabular-nums dark:text-white">
                 {m.score.toFixed(1)}
               </span>
             </div>
-            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.08]">
               <div
-                className="h-full rounded-full bg-[#3B82F6] transition-all duration-500 ease-comflu"
+                className="h-full rounded-full bg-[#2563EB] transition-all duration-500 ease-comflu dark:bg-[#3B82F6]"
                 style={{ width: `${Math.min(100, Math.max(10, m.score * 10))}%` }}
               />
             </div>
@@ -148,20 +139,20 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
       </div>
 
       {/* 30-Day Price History Sparkline + Real/Fake Discount Authenticity Badge */}
-      <div className="border-t border-white/[0.08] pt-3">
+      <div className="border-t border-black/[0.07] pt-3 dark:border-white/[0.08]">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1 font-semibold text-white">
-            <TrendingDown className="h-3.5 w-3.5 text-[#10B981]" />
-            {resolvedRegion === 'TR' ? '30 Günlük Fiyat Grafiği' : '30-Day Price History'}
+          <span className="inline-flex items-center gap-1 font-semibold text-[#0B0B0F] dark:text-white">
+            <TrendingDown className="h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]" />
+            30 Günlük Fiyat Grafiği
           </span>
 
           <span
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
               isReal
-                ? 'border-[#10B981]/35 bg-[#10B981]/15 text-[#10B981]'
+                ? 'border-[#059669]/30 bg-[#059669]/12 text-[#059669] dark:border-[#10B981]/35 dark:bg-[#10B981]/15 dark:text-[#10B981]'
                 : isFake
-                ? 'border-amber-400/35 bg-amber-400/15 text-amber-300'
-                : 'border-white/[0.1] bg-white/[0.05] text-white/85'
+                ? 'border-amber-500/35 bg-amber-500/12 text-amber-700 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-300'
+                : 'border-black/[0.08] bg-black/[0.04] text-[#0B0B0F] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white/85'
             }`}
           >
             {isReal ? (
@@ -173,22 +164,24 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
           </span>
         </div>
 
-        <p className="mt-1 text-[11px] leading-snug text-[#9CA3AF]">{authenticity.explanation}</p>
+        <p className="mt-1 text-[11px] leading-snug text-[#52525B] dark:text-[#9CA3AF]">
+          {authenticity.explanation}
+        </p>
 
         <div className="mt-2 flex items-center gap-3">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             className="h-12 w-full flex-1 overflow-visible"
             role="img"
-            aria-label={resolvedRegion === 'TR' ? '30 günlük fiyat grafiği' : '30-day price trend'}
+            aria-label="30 günlük USD fiyat grafiği"
           >
             <defs>
-              <linearGradient id="comfluSparkGradDark" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id="comfluSparkGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
                 <stop offset="100%" stopColor={strokeColor} stopOpacity="0" />
               </linearGradient>
             </defs>
-            <path d={areaPath} fill="url(#comfluSparkGradDark)" />
+            <path d={areaPath} fill="url(#comfluSparkGrad)" />
             <path
               d={linePath}
               fill="none"
@@ -201,30 +194,33 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
           </svg>
 
           <div className="shrink-0 space-y-0.5 text-right font-mono text-[10px] tabular-nums">
-            <p className="text-[#9CA3AF]">
-              {resolvedRegion === 'TR' ? 'En Yüksek' : 'High'}{' '}
-              <span className="font-semibold text-white/85">
-                {formatRegionalPrice(maxVal, resolvedCurrency)}
+            <p className="text-[#52525B] dark:text-[#9CA3AF]">
+              En Yüksek{' '}
+              <span className="font-semibold text-[#0B0B0F] dark:text-white/85">
+                {formatUSD(maxVal)}
               </span>
             </p>
-            <p className="text-[#9CA3AF]">
-              {resolvedRegion === 'TR' ? '30g Ort.' : '30d Avg'}{' '}
-              <span className="font-semibold text-white/90">
-                {formatRegionalPrice(authenticity.avg30d, resolvedCurrency)}
+            <p className="text-[#52525B] dark:text-[#9CA3AF]">
+              30g Ort.{' '}
+              <span className="font-semibold text-[#0B0B0F] dark:text-white/90">
+                {formatUSD(authenticity.avg30d)}
               </span>
             </p>
-            <p className={isFake ? 'text-amber-300' : 'text-[#10B981]'}>
-              {resolvedRegion === 'TR' ? 'Şimdi' : 'Now'}{' '}
-              <span className="font-bold">{formatRegionalPrice(currentVal, resolvedCurrency)}</span>
+            <p
+              className={
+                isFake
+                  ? 'text-amber-600 dark:text-amber-300'
+                  : 'text-[#059669] dark:text-[#10B981]'
+              }
+            >
+              Şimdi <span className="font-bold">{formatUSD(currentVal)}</span>
             </p>
           </div>
         </div>
 
         {dropFromHigh > 0 && !isFake && (
-          <p className="mt-1.5 font-mono text-[10px] font-semibold text-[#10B981] tabular-nums">
-            {resolvedRegion === 'TR'
-              ? `30 günün zirvesine göre ${formatRegionalPrice(dropFromHigh, resolvedCurrency)} daha uygun`
-              : `${formatRegionalPrice(dropFromHigh, resolvedCurrency)} below 30d high`}
+          <p className="mt-1.5 font-mono text-[10px] font-semibold text-[#059669] tabular-nums dark:text-[#10B981]">
+            30 günün zirvesine göre {formatUSD(dropFromHigh)} daha uygun
           </p>
         )}
       </div>

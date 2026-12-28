@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronUp, ChevronDown, PlusCircle, Sparkles } from 'lucide-react';
+import { PlusCircle, Sparkles } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import { VideoPost } from '../../types/commerce';
+import {
+  isYouTubeVideoBroken,
+  markYouTubeVideoBroken,
+} from '../../services/youtubeFeedService';
 import { VideoSlide } from './VideoSlide';
 import { ProductBottomSheet } from './ProductBottomSheet';
 import { DesktopPricePanel } from './DesktopPricePanel';
@@ -36,11 +40,21 @@ export const VideoFeedStage: React.FC = () => {
     setActiveTab,
   } = useComflu();
 
-  const baseVideos = filteredVideos;
+  const [brokenYtIds, setBrokenYtIds] = useState<string[]>([]);
+  const [isMuted, setIsMuted] = useState(true);
+
+  const baseVideos = useMemo(() => {
+    const brokenSet = new Set(brokenYtIds);
+    return filteredVideos.filter(
+      (v) => !v.youtubeId || (!brokenSet.has(v.youtubeId) && !isYouTubeVideoBroken(v.youtubeId))
+    );
+  }, [filteredVideos, brokenYtIds]);
+
   const currentReel = activeVideo ?? baseVideos[0] ?? state.videos[0] ?? null;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const wheelLockUntilRef = useRef<number>(0);
 
   const [infiniteSlides, setInfiniteSlides] = useState<InfiniteSlideEntry[]>([]);
   const [activeInstanceKey, setActiveInstanceKey] = useState<string>('');
@@ -50,7 +64,17 @@ export const VideoFeedStage: React.FC = () => {
     [state.activeCategory, baseVideos]
   );
 
-  // Initialize first cycle + buffer second cycle whenever base list or category changes
+  const handleToggleMute = useCallback(() => {
+    setIsMuted((prev) => !prev);
+  }, []);
+
+  // Silently filter out and skip any unavailable or embed-blocked YouTube video
+  const handleVideoUnavailable = useCallback((youtubeId: string) => {
+    markYouTubeVideoBroken(youtubeId);
+    setBrokenYtIds((prev) => (prev.includes(youtubeId) ? prev : [...prev, youtubeId]));
+  }, []);
+
+  // Reset feed cleanly to index 0 and autoplay immediately on category switch or video list update
   useEffect(() => {
     if (baseVideos.length === 0) {
       setInfiniteSlides([]);
@@ -75,11 +99,12 @@ export const VideoFeedStage: React.FC = () => {
     const combined = [...cycle0, ...cycle1];
     setInfiniteSlides(combined);
 
-    const matchingFirst =
-      cycle0.find((entry) => entry.video.id === state.activeVideoId) ?? combined[0];
-    if (matchingFirst) {
-      setActiveInstanceKey(matchingFirst.instanceKey);
+    const firstEntry = combined[0];
+    if (firstEntry) {
+      setActiveInstanceKey(firstEntry.instanceKey);
+      setActiveVideo(firstEntry.video.id);
     }
+
     if (containerRef.current) {
       containerRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
@@ -107,10 +132,7 @@ export const VideoFeedStage: React.FC = () => {
     return Math.max(0, byVideo);
   }, [infiniteSlides, activeInstanceKey, state.activeVideoId]);
 
-  const baseActiveDotIndex =
-    baseVideos.length > 0 ? activeSlideIndex % baseVideos.length : 0;
-
-  // IntersectionObserver picking the most visible Reel & appending endless cycle
+  // IntersectionObserver (threshold: 0.75) for instant autoplay on swipe + endless cycle append
   useEffect(() => {
     const container = containerRef.current;
     if (!container || infiniteSlides.length === 0) return;
@@ -119,7 +141,7 @@ export const VideoFeedStage: React.FC = () => {
       (entries) => {
         let bestEntry: IntersectionObserverEntry | null = null;
         for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.75) {
             if (!bestEntry || entry.intersectionRatio > bestEntry.intersectionRatio) {
               bestEntry = entry;
             }
@@ -142,14 +164,14 @@ export const VideoFeedStage: React.FC = () => {
           appendInfiniteCycle();
         }
       },
-      { root: container, threshold: [0.5, 0.75] }
+      { root: container, threshold: [0.75] }
     );
 
     slideRefs.current.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [infiniteSlides, setActiveVideo, appendInfiniteCycle, currentReel]);
 
-  // Keep programmatic video jump in sync
+  // Keep programmatic video jump in sync (e.g., from Creator Studio "Akışta Aç")
   const lastSyncedVideoId = useRef<string>(state.activeVideoId);
   useEffect(() => {
     if (state.activeVideoId && state.activeVideoId !== lastSyncedVideoId.current) {
@@ -168,7 +190,8 @@ export const VideoFeedStage: React.FC = () => {
 
   const scrollToSlideIndex = useCallback(
     (index: number) => {
-      const target = infiniteSlides[index];
+      const clamped = Math.max(0, Math.min(infiniteSlides.length - 1, index));
+      const target = infiniteSlides[clamped];
       if (!target) return;
       lastSyncedVideoId.current = target.video.id;
       setActiveInstanceKey(target.instanceKey);
@@ -176,13 +199,60 @@ export const VideoFeedStage: React.FC = () => {
       const el = slideRefs.current.get(target.instanceKey);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-      if (index >= infiniteSlides.length - 3) {
+      if (clamped >= infiniteSlides.length - 3) {
         appendInfiniteCycle();
       }
     },
     [infiniteSlides, setActiveVideo, appendInfiniteCycle]
   );
 
+  // Smooth PC mouse wheel / trackpad snap (1 clean slide per flick, never interferes with touch)
+  const handleWheelSnap = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      if (
+        state.activeTab !== 'reels' ||
+        state.detailsSheetOpen ||
+        state.commentsVideoId ||
+        state.howToUseOpen ||
+        state.introModalOpen ||
+        state.aboutModalOpen ||
+        state.waitlistModal.open ||
+        infiniteSlides.length <= 1
+      ) {
+        return;
+      }
+
+      if (Math.abs(e.deltaY) < 22) return;
+
+      const now = Date.now();
+      if (now < wheelLockUntilRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      const direction = e.deltaY > 0 ? 1 : -1;
+      const nextIndex = activeSlideIndex + direction;
+      if (nextIndex < 0 || nextIndex >= infiniteSlides.length) return;
+
+      e.preventDefault();
+      wheelLockUntilRef.current = now + 380;
+      scrollToSlideIndex(nextIndex);
+    },
+    [
+      state.activeTab,
+      state.detailsSheetOpen,
+      state.commentsVideoId,
+      state.howToUseOpen,
+      state.introModalOpen,
+      state.aboutModalOpen,
+      state.waitlistModal.open,
+      infiniteSlides.length,
+      activeSlideIndex,
+      scrollToSlideIndex,
+    ]
+  );
+
+  // ArrowUp / ArrowDown keyboard navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -190,9 +260,7 @@ export const VideoFeedStage: React.FC = () => {
       if (
         state.activeTab !== 'reels' ||
         state.commentsVideoId ||
-        state.welcomeOpen ||
         state.howToUseOpen ||
-        state.profileOpen ||
         state.introModalOpen ||
         state.aboutModalOpen ||
         state.waitlistModal.open
@@ -215,45 +283,43 @@ export const VideoFeedStage: React.FC = () => {
     scrollToSlideIndex,
     state.activeTab,
     state.commentsVideoId,
-    state.welcomeOpen,
     state.howToUseOpen,
-    state.profileOpen,
     state.introModalOpen,
     state.aboutModalOpen,
     state.waitlistModal.open,
   ]);
 
   return (
-    <div className="relative flex h-[100dvh] min-h-[100dvh] w-full shrink-0 items-center justify-center gap-6 overflow-hidden bg-[#070709] md:px-4">
-      {/* Centered Infinite Vertical Scroll-Snap Discovery Stage locked strictly to 100dvh */}
+    <div className="relative flex h-[100dvh] min-h-[100dvh] w-full shrink-0 items-center justify-center gap-6 overflow-hidden bg-[#F5F5F7] transition-colors duration-250 dark:bg-[#070709] md:px-4">
+      {/* Centered Pure Instagram Reels Vertical Scroll-Snap Stage (strictly 100dvh, zero center clutter) */}
       <div className="relative h-[100dvh] min-h-[100dvh] w-full max-w-[520px] shrink-0 overflow-hidden">
         {baseVideos.length === 0 ? (
           <div className="flex h-[100dvh] min-h-[100dvh] w-full items-center justify-center p-6 pt-28 pb-24">
-            <div className="w-full max-w-sm rounded-3xl border border-white/[0.09] bg-[#111216] p-6 text-center shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2563EB]/20 text-[#3B82F6]">
+            <div className="w-full max-w-sm rounded-3xl border border-black/[0.08] bg-white p-6 text-center shadow-[0_20px_50px_rgba(15,23,42,0.1)] dark:border-white/[0.09] dark:bg-[#111216] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2563EB]/12 text-[#2563EB] dark:bg-[#2563EB]/20 dark:text-[#3B82F6]">
                 <Sparkles className="h-5 w-5" />
               </div>
-              <h2 className="mt-3 font-display text-base font-bold text-white">
+              <h2 className="mt-3 font-display text-base font-bold text-[#0B0B0F] dark:text-white">
                 Bu kategoride henüz video yok
               </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#9CA3AF]">
-                Tüm videoları keşfet veya Creator Studio üzerinden yeni Reels ekle.
+              <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+                Tüm videoları keşfet veya İçerik Stüdyosu üzerinden yeni Reels ekle.
               </p>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 <button
                   type="button"
                   onClick={() => setActiveCategory('All')}
-                  className="h-10 flex-1 touch-manipulation rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-white transition-all ease-comflu hover:bg-white/[0.08] active:scale-[0.96]"
+                  className="h-10 flex-1 touch-manipulation rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-3 text-xs font-semibold text-[#0B0B0F] transition-all ease-comflu hover:bg-black/[0.06] active:scale-[0.96] dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-white dark:hover:bg-white/[0.08]"
                 >
                   Tüm Videolar
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('post')}
-                  className="flex h-10 flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#070709] transition-all ease-comflu hover:bg-zinc-100 active:scale-[0.96]"
+                  className="flex h-10 flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-[#0B0B0F] px-3 text-xs font-semibold text-white transition-all ease-comflu hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-zinc-100"
                 >
                   <PlusCircle className="h-3.5 w-3.5" />
-                  <span>Creator Studio</span>
+                  <span>İçerik Stüdyosu</span>
                 </button>
               </div>
             </div>
@@ -261,74 +327,42 @@ export const VideoFeedStage: React.FC = () => {
         ) : (
           <div
             ref={containerRef}
-            className="no-scrollbar relative h-[100dvh] min-h-[100dvh] w-full shrink-0 snap-y snap-mandatory overflow-y-scroll scroll-smooth overscroll-y-contain"
+            onWheel={handleWheelSnap}
+            className="no-scrollbar relative h-[100dvh] min-h-[100dvh] w-full shrink-0 snap-y snap-mandatory overflow-y-scroll overscroll-y-contain [-webkit-overflow-scrolling:touch]"
           >
-            {infiniteSlides.map((slide, idx) => (
-              <div
-                key={slide.instanceKey}
-                data-instance-key={slide.instanceKey}
-                data-video-id={slide.video.id}
-                data-slide-index={idx}
-                ref={(node) => {
-                  if (node) slideRefs.current.set(slide.instanceKey, node);
-                  else slideRefs.current.delete(slide.instanceKey);
-                }}
-                className="relative h-[100dvh] min-h-[100dvh] w-full shrink-0 snap-start snap-always overflow-hidden"
-              >
-                <VideoSlide
-                  video={slide.video}
-                  isActive={slide.instanceKey === activeInstanceKey}
-                />
-              </div>
-            ))}
+            {infiniteSlides.map((slide, idx) => {
+              // 60FPS Virtualization: ONLY currentIndex - 1, currentIndex, and currentIndex + 1 mount active iframes
+              const shouldMountMedia = Math.abs(idx - activeSlideIndex) <= 1;
+
+              return (
+                <div
+                  key={slide.instanceKey}
+                  data-instance-key={slide.instanceKey}
+                  data-video-id={slide.video.id}
+                  data-slide-index={idx}
+                  ref={(node) => {
+                    if (node) slideRefs.current.set(slide.instanceKey, node);
+                    else slideRefs.current.delete(slide.instanceKey);
+                  }}
+                  className="relative h-[100dvh] min-h-[100dvh] w-full shrink-0 snap-start snap-always overflow-hidden"
+                >
+                  <VideoSlide
+                    video={slide.video}
+                    isActive={slide.instanceKey === activeInstanceKey}
+                    shouldMountMedia={shouldMountMedia}
+                    isMuted={isMuted}
+                    onToggleMute={handleToggleMute}
+                    onUnavailable={handleVideoUnavailable}
+                  />
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
 
       {/* Wide Desktop Live Price Analysis Side Panel (xl+, never shrinks 9:16 Reels) */}
       <DesktopPricePanel />
-
-      {/* Floating Desktop/Tablet Vertical Navigation Controls */}
-      {baseVideos.length > 1 && (
-        <div className="fixed right-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center gap-2 md:flex">
-          <button
-            type="button"
-            onClick={() => scrollToSlideIndex(Math.max(0, activeSlideIndex - 1))}
-            disabled={activeSlideIndex <= 0}
-            aria-label="Önceki video"
-            className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-white/[0.1] bg-[#111216]/90 text-[#9CA3AF] shadow-lg transition-all duration-200 ease-comflu hover:border-white/25 hover:text-white active:scale-[0.96] disabled:pointer-events-none disabled:opacity-30"
-          >
-            <ChevronUp className="h-4 w-4" />
-          </button>
-
-          <div className="flex flex-col items-center gap-1.5 py-1">
-            {baseVideos.map((v, idx) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => scrollToSlideIndex(idx)}
-                aria-label={`Video ${idx + 1}`}
-                className={`touch-manipulation rounded-full transition-all duration-300 ease-comflu ${
-                  idx === baseActiveDotIndex
-                    ? 'h-5 w-1.5 bg-[#3B82F6] shadow-[0_0_10px_#3B82F6]'
-                    : 'h-1.5 w-1.5 bg-white/25 hover:bg-white/45'
-                }`}
-              />
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              scrollToSlideIndex(Math.min(infiniteSlides.length - 1, activeSlideIndex + 1))
-            }
-            aria-label="Sonraki video"
-            className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-white/[0.1] bg-[#111216]/90 text-[#9CA3AF] shadow-lg transition-all duration-200 ease-comflu hover:border-white/25 hover:text-white active:scale-[0.96]"
-          >
-            <ChevronDown className="h-4 w-4" />
-          </button>
-        </div>
-      )}
 
       {/* Portaled z-[9999] Price Analysis Overlay (renders cleanly in document.body) */}
       <ProductBottomSheet />

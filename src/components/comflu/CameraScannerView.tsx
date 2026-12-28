@@ -24,6 +24,9 @@ import {
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import {
+  canonicalizeProductTitle,
+  enforceRealisticUSDPrice,
+  formatStockStatusTR,
   formatUSD,
   formatUpdatedTimestamp,
   getBestOffer,
@@ -40,14 +43,15 @@ import {
 } from '../../utils/visualScanner';
 import { describeLinkSource, isLikelyUrl } from '../../utils/linkHelper';
 import { CameraScanResult, TaggedProduct } from '../../types/commerce';
+import { AnimatedPrice } from './AnimatedPrice';
 import { PriceHistorySparkline } from './PriceHistorySparkline';
 import { ProductMatchCard } from './ProductMatchCard';
 
 const RECENT_SCANS_KEY = 'comflu_recent_scans_en_v5';
 
 const SCAN_PHASES = [
-  'Identifying product...',
-  'Comparing live retailer prices...',
+  'Ürün tanımlanıyor...',
+  'Canlı mağaza fiyatları karşılaştırılıyor...',
 ];
 
 interface FocusPoint {
@@ -97,24 +101,29 @@ function buildScanResultFromReelProduct(
   capturedImageUrl: string,
   caption?: string
 ): CameraScanResult {
+  const cleanName = canonicalizeProductTitle(product.name);
   const best = getBestOffer(product.offers);
-  const bestPrice = best ? getTotalPrice(best) : 49;
-  const encoded = encodeURIComponent(product.name);
+  const bestPrice = enforceRealisticUSDPrice(
+    cleanName,
+    best ? getTotalPrice(best) : 99,
+    product.category
+  );
+  const encoded = encodeURIComponent(cleanName);
   const summaryText =
     caption ||
     product.description ||
-    `Verified match at ${formatUSD(bestPrice)} across ${product.offers.length || 4} stores.`;
+    `${product.offers.length || 4} doğrulanmış mağazada ${formatUSD(bestPrice)} fiyatla eşleşti.`;
 
   return {
     id: product.id,
-    productName: product.name,
-    name: product.name,
+    productName: cleanName,
+    name: cleanName,
     brand: product.brand,
-    variant: product.variant || 'Featured Reel Match',
+    variant: product.variant || 'Videoda Öne Çıkan Ürün',
     category: product.category,
     description: summaryText,
     worthItSummary: summaryText,
-    observedDetails: `${product.brand} · Matched from active Reel product metadata`,
+    observedDetails: `${product.brand} · Aktif video ürün bilgisinden eşleştirildi`,
     capturedImageUrl: capturedImageUrl || product.imageUrl,
     confidence: Math.min(99, Math.max(92, Math.round(product.confidence || 96))),
     valueScore: product.valueScore || 9.0,
@@ -131,7 +140,7 @@ function buildScanResultFromReelProduct(
       fairRangeMin: Math.round(bestPrice * 0.94),
       fairRangeMax: Math.round(bestPrice * 1.12),
       verdict: summaryText,
-      buyingTip: 'Compare live US retailer prices below or tap Go to Store.',
+      buyingTip: 'Aşağıdaki güncel ABD mağaza fiyatlarını karşılaştır veya Mağazaya Git’e dokun.',
       googleShoppingUrl: `https://www.google.com/search?tbm=shop&q=${encoded}`,
       amazonUrl: `https://www.amazon.com/s?k=${encoded}`,
     },
@@ -501,7 +510,7 @@ export const CameraScannerView: React.FC = () => {
     if (pendingPreview.type === 'link') {
       const queryToRun = pendingPreview.hint.trim();
       if (!queryToRun) {
-        setScanError('Enter the product name or model from this link to compare live prices.');
+        setScanError('Canlı fiyat karşılaştırması için bu linkteki ürün adını veya modelini girin.');
         return;
       }
       await handleSearchByQuery(
@@ -536,7 +545,7 @@ export const CameraScannerView: React.FC = () => {
         setRefineQuery('');
         setLinkInput('');
         setVerifiedByUser(true);
-        pushToast(`Best Price Found · ${outcome.result.brand}`, outcome.result.name, 'emerald');
+        pushToast(`En İyi Fiyat Bulundu · ${outcome.result.brand}`, outcome.result.name, 'emerald');
       } else if (fallbackProduct) {
         const fallbackResult = buildScanResultFromReelProduct(
           fallbackProduct,
@@ -552,7 +561,7 @@ export const CameraScannerView: React.FC = () => {
         setVerifiedByUser(true);
         const cheapest = getBestOffer(fallbackResult.offers);
         pushToast(
-          `Reel Match · ${fallbackResult.brand}`,
+          `Video Eşleşmesi · ${fallbackResult.brand}`,
           cheapest
             ? `${fallbackResult.name} · ${formatUSD(getTotalPrice(cheapest))}`
             : fallbackResult.name,
@@ -1244,32 +1253,30 @@ export const CameraScannerView: React.FC = () => {
           )}
         </div>
 
-        {/* Obsidian Slide-Up Exact Match & Similar Match Comparison Sheet */}
+        {/* Adaptive Light/Dark Slide-Up Exact Match & Similar Match Comparison Sheet */}
         {result && bestOffer && (
-          <div className="animate-sheet-rise absolute inset-x-0 bottom-0 z-30 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.12] bg-[#111216] text-white shadow-[0_-24px_80px_rgba(0,0,0,0.8)]">
-            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-white/15" />
-
+          <div className="animate-modal-spring absolute inset-x-0 bottom-0 z-30 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[28px] border-t border-black/[0.08] bg-white text-[#0B0B0F] shadow-[0_-24px_80px_rgba(0,0,0,0.28)] dark:border-white/[0.12] dark:bg-[#111216] dark:text-white dark:shadow-[0_-24px_80px_rgba(0,0,0,0.8)]">
             {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-3.5">
+            <div className="flex items-start justify-between gap-3 border-b border-black/[0.08] px-5 py-4 dark:border-white/[0.08]">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#9CA3AF]">
-                  <span className="text-[#60A5FA]">{result.brand}</span>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
+                  <span className="text-[#2563EB] dark:text-[#60A5FA]">{result.brand}</span>
                   <span aria-hidden="true">·</span>
                   <span>{result.category}</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums text-emerald-400">
+                  <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                     %{Math.round(result.confidence)} eşleşme
                   </span>
                 </div>
-                <h2 className="mt-0.5 line-clamp-2 font-display text-base font-bold leading-snug tracking-[-0.02em] text-white">
+                <h2 className="mt-0.5 line-clamp-2 font-display text-base font-bold leading-snug tracking-[-0.02em] text-[#0B0B0F] dark:text-white">
                   {result.productName || result.name}
                 </h2>
                 {result.variant && (
-                  <p className="mt-0.5 text-[11px] font-medium text-[#9CA3AF]">
+                  <p className="mt-0.5 text-[11px] font-medium text-[#52525B] dark:text-[#9CA3AF]">
                     {result.variant}
                   </p>
                 )}
-                <p className="mt-1 flex items-center gap-1 text-[10px] font-medium text-white/45">
+                <p className="mt-1 flex items-center gap-1 text-[10px] font-medium text-[#52525B]/80 dark:text-white/45">
                   <Clock className="h-3 w-3 shrink-0" />
                   <span>
                     {result.grounded ? 'Canlı arama fiyatı · ' : 'Doğrulanmış · '}
@@ -1281,24 +1288,24 @@ export const CameraScannerView: React.FC = () => {
                 type="button"
                 onClick={handleResetScan}
                 aria-label="Kapat ve başka ürün tara"
-                className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.05] text-white/70 transition-all hover:bg-white/[0.12] hover:text-white active:scale-[0.95]"
+                className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border border-black/[0.09] bg-black/[0.04] text-[#52525B] transition-all hover:bg-black/[0.08] hover:text-[#0B0B0F] active:scale-[0.95] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white/70 dark:hover:bg-white/[0.12] dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Scrollable Body */}
-            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 pb-8">
               {/* Low-Confidence Verification Prompt */}
               {(result.needsVerification || result.confidence < 84) && !verifiedByUser && (
                 <div className="animate-card-enter rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5">
-                  <div className="flex items-start gap-2 text-xs text-amber-100">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  <div className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-100">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                     <div className="min-w-0 flex-1">
                       <p className="font-bold">
                         %{Math.round(result.confidence)} güvenle eşleşti — doğru ürün mü?
                       </p>
-                      <p className="mt-0.5 text-[11px] text-amber-200/80">
+                      <p className="mt-0.5 text-[11px] text-amber-800/80 dark:text-amber-200/80">
                         Bu eşleşmeyi onayla veya canlı fiyat için tam model adını aşağıda düzenle.
                       </p>
                     </div>
@@ -1310,7 +1317,7 @@ export const CameraScannerView: React.FC = () => {
                         setVerifiedByUser(true);
                         pushToast('Eşleşme Onaylandı', result.name, 'emerald');
                       }}
-                      className="ease-comflu flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-white text-xs font-semibold text-[#070709] transition-all hover:bg-emerald-500 hover:text-[#070709] active:scale-[0.96]"
+                      className="ease-comflu flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0B0B0F] text-xs font-semibold text-white transition-all hover:bg-emerald-600 active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-emerald-500 dark:hover:text-[#070709]"
                     >
                       <Check className="h-3.5 w-3.5" />
                       <span>Evet, Doğru</span>
@@ -1324,7 +1331,7 @@ export const CameraScannerView: React.FC = () => {
                           refineInputRef.current?.select();
                         }, 40);
                       }}
-                      className="ease-comflu flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 text-xs font-semibold text-amber-100 transition-all hover:bg-amber-500/25 active:scale-[0.96]"
+                      className="ease-comflu flex h-11 min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/15 text-xs font-semibold text-amber-900 transition-all hover:bg-amber-500/25 active:scale-[0.96] dark:border-amber-400/35 dark:text-amber-100"
                     >
                       <span>Modeli Düzenle</span>
                     </button>
@@ -1334,42 +1341,44 @@ export const CameraScannerView: React.FC = () => {
 
               {/* Observed Visual Details */}
               {result.observedDetails && (
-                <div className="animate-card-enter flex items-start gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#9CA3AF]">
-                  <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
+                <div className="animate-card-enter flex items-start gap-2 rounded-2xl border border-black/[0.07] bg-[#F5F5F7] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#52525B] dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-[#9CA3AF]">
+                  <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2563EB] dark:text-[#60A5FA]" />
                   <span>
-                    <strong className="font-semibold text-white">Görsel İpucu:</strong>{' '}
+                    <strong className="font-semibold text-[#0B0B0F] dark:text-white">
+                      Görsel İpucu:
+                    </strong>{' '}
                     {result.observedDetails}
                   </span>
                 </div>
               )}
 
               {/* Verified Best Deal Summary Box */}
-              <div className="animate-card-enter stagger-1 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4">
+              <div className="animate-card-enter stagger-1 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 dark:bg-emerald-500/[0.07]">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-[#070709]">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white dark:bg-emerald-500 dark:text-[#070709]">
                         <ShieldCheck className="h-3 w-3 shrink-0" />
                         En İyi Fiyat
                       </span>
-                      <span className="truncate text-[11px] font-semibold text-white/80">
-                        {bestOffer.store} · {getStockStatus(bestOffer)}
+                      <span className="truncate text-[11px] font-semibold text-[#0B0B0F]/80 dark:text-white/80">
+                        {bestOffer.store} · {formatStockStatusTR(getStockStatus(bestOffer))}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-baseline gap-2">
-                      <span className="font-mono text-2xl font-bold tabular-nums text-white">
-                        {formatUSD(getTotalPrice(bestOffer))}
+                      <span className="font-mono text-2xl font-bold tabular-nums text-[#0B0B0F] dark:text-white">
+                        <AnimatedPrice amount={getTotalPrice(bestOffer)} />
                       </span>
                       {maxSavings > 0 && (
-                        <span className="text-xs font-semibold text-emerald-400">
+                        <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                           {formatUSD(maxSavings)} tasarruf
                         </span>
                       )}
                     </div>
                     {result.priceAnalysis && (
-                      <p className="mt-1 text-[11px] font-medium text-[#9CA3AF]">
+                      <p className="mt-1 text-[11px] font-medium text-[#52525B] dark:text-[#9CA3AF]">
                         Adil fiyat aralığı:{' '}
-                        <span className="font-mono font-semibold tabular-nums text-white">
+                        <span className="font-mono font-semibold tabular-nums text-[#0B0B0F] dark:text-white">
                           {formatUSD(result.priceAnalysis.fairRangeMin)} –{' '}
                           {formatUSD(result.priceAnalysis.fairRangeMax)}
                         </span>
@@ -1382,7 +1391,7 @@ export const CameraScannerView: React.FC = () => {
                       href={bestOffer.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn-sheen ease-comflu flex h-11 min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-4 text-xs font-semibold text-[#070709] shadow-sm transition-all hover:bg-[#3B82F6] hover:text-white active:scale-[0.96]"
+                      className="btn-sheen ease-comflu flex h-11 min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0B0B0F] px-4 text-xs font-semibold text-white shadow-sm transition-all hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
                     >
                       <span>Mağazaya Git</span>
                       <ExternalLink className="h-3.5 w-3.5" />
@@ -1408,8 +1417,8 @@ export const CameraScannerView: React.FC = () => {
                       }
                       className={`ease-comflu flex h-10 min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-[11px] font-semibold transition-all active:scale-[0.96] ${
                         primaryInBag
-                          ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                          : 'border-white/[0.12] bg-white/[0.05] text-white/85 hover:bg-white/[0.1]'
+                          ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                          : 'border-black/[0.1] bg-white text-[#0B0B0F]/85 hover:bg-black/[0.04] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-white/85 dark:hover:bg-white/[0.1]'
                       }`}
                     >
                       {primaryInBag ? (
@@ -1429,10 +1438,12 @@ export const CameraScannerView: React.FC = () => {
 
                 {(result.worthItSummary || result.priceAnalysis?.verdict) && (
                   <div className="mt-3 space-y-2 border-t border-emerald-500/20 pt-3">
-                    <div className="flex items-start gap-1.5 text-[11px] text-white/80">
-                      <TrendingDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <div className="flex items-start gap-1.5 text-[11px] text-[#0B0B0F]/80 dark:text-white/80">
+                      <TrendingDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                       <span>
-                        <strong className="font-semibold text-white">Değer Özeti:</strong>{' '}
+                        <strong className="font-semibold text-[#0B0B0F] dark:text-white">
+                          Değer Özeti:
+                        </strong>{' '}
                         {result.worthItSummary || result.priceAnalysis?.verdict}
                       </span>
                     </div>
@@ -1442,7 +1453,7 @@ export const CameraScannerView: React.FC = () => {
                           href={result.priceAnalysis.googleShoppingUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="ease-comflu flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.05] text-[11px] font-bold text-white transition-all hover:border-[#3B82F6] hover:bg-[#2563EB]/20 active:scale-[0.96]"
+                          className="ease-comflu flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.09] bg-white text-[11px] font-bold text-[#0B0B0F] transition-all hover:border-[#2563EB] hover:bg-[#2563EB]/10 active:scale-[0.96] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-white dark:hover:border-[#3B82F6] dark:hover:bg-[#2563EB]/20"
                         >
                           <span>Google Shopping</span>
                           <ExternalLink className="h-3 w-3" />
@@ -1451,7 +1462,7 @@ export const CameraScannerView: React.FC = () => {
                           href={result.priceAnalysis.amazonUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="ease-comflu flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.05] text-[11px] font-bold text-white transition-all hover:border-[#3B82F6] hover:bg-[#2563EB]/20 active:scale-[0.96]"
+                          className="ease-comflu flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.09] bg-white text-[11px] font-bold text-[#0B0B0F] transition-all hover:border-[#2563EB] hover:bg-[#2563EB]/10 active:scale-[0.96] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-white dark:hover:border-[#3B82F6] dark:hover:bg-[#2563EB]/20"
                         >
                           <span>Amazon Canlı</span>
                           <ExternalLink className="h-3 w-3" />
@@ -1489,7 +1500,7 @@ export const CameraScannerView: React.FC = () => {
               {/* Inline Exact Model Refine Bar */}
               <form onSubmit={handleRefineProduct} className="flex items-center gap-2">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B]/60 dark:text-white/40" />
                   <input
                     ref={refineInputRef}
                     type="text"
@@ -1497,7 +1508,7 @@ export const CameraScannerView: React.FC = () => {
                     onChange={(e) => setRefineQuery(e.target.value)}
                     placeholder="Tam model adı veya barkod ile ara..."
                     aria-label="Ürün modeli veya barkod ara"
-                    className="h-11 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-white/[0.04] pl-9 pr-3 text-xs text-white placeholder:text-white/35 outline-none transition-colors focus:border-[#3B82F6]"
+                    className="h-11 min-h-[44px] w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] pl-9 pr-3 text-xs text-[#0B0B0F] placeholder:text-[#52525B]/60 outline-none transition-colors focus:border-[#2563EB] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white dark:placeholder:text-white/35 dark:focus:border-[#3B82F6]"
                   />
                 </div>
                 <button
@@ -1510,14 +1521,14 @@ export const CameraScannerView: React.FC = () => {
               </form>
 
               {/* Segmented Switch: Exact Match vs Similar Match */}
-              <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-black/[0.08] bg-[#F5F5F7] p-1 dark:border-white/[0.08] dark:bg-white/[0.03]">
                 <button
                   type="button"
                   onClick={() => setResultTab('exact')}
                   className={`ease-comflu h-10 min-h-[40px] rounded-lg text-xs font-semibold transition-all ${
                     resultTab === 'exact'
-                      ? 'bg-white text-[#070709] shadow-sm'
-                      : 'text-[#9CA3AF] hover:text-white'
+                      ? 'bg-white text-[#0B0B0F] shadow-sm dark:bg-white dark:text-[#070709]'
+                      : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
                   }`}
                 >
                   Tam Eşleşme ({result.offers.length})
@@ -1527,8 +1538,8 @@ export const CameraScannerView: React.FC = () => {
                   onClick={() => setResultTab('similar')}
                   className={`ease-comflu flex h-10 min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all ${
                     resultTab === 'similar'
-                      ? 'bg-white text-[#070709] shadow-sm'
-                      : 'text-[#9CA3AF] hover:text-white'
+                      ? 'bg-white text-[#0B0B0F] shadow-sm dark:bg-white dark:text-[#070709]'
+                      : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
                   }`}
                 >
                   <Tag className="h-3.5 w-3.5" />
@@ -1597,7 +1608,7 @@ export const CameraScannerView: React.FC = () => {
               {resultTab === 'similar' && (
                 <div className="space-y-2.5 pb-1">
                   {result.alternatives.length === 0 ? (
-                    <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-4 py-6 text-center text-xs text-[#9CA3AF]">
+                    <div className="rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-4 py-6 text-center text-xs text-[#52525B] dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-[#9CA3AF]">
                       Bu ürün için henüz benzer alternatif listelenmedi.
                     </div>
                   ) : (
@@ -1657,9 +1668,9 @@ export const CameraScannerView: React.FC = () => {
 
               {/* Google Search Grounding Sources (when available) */}
               {result.sources && result.sources.length > 0 && (
-                <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3">
-                  <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#9CA3AF] uppercase">
-                    <Globe className="h-3 w-3 text-[#60A5FA]" />
+                <div className="rounded-2xl border border-black/[0.07] bg-[#F5F5F7] p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                  <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#52525B] uppercase dark:text-[#9CA3AF]">
+                    <Globe className="h-3 w-3 text-[#2563EB] dark:text-[#60A5FA]" />
                     <span>Canlı Web Fiyat Kaynakları</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1669,7 +1680,7 @@ export const CameraScannerView: React.FC = () => {
                         href={src.uri}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex max-w-full items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-white/85 transition-colors hover:border-[#3B82F6] hover:text-white"
+                        className="inline-flex max-w-full items-center gap-1 rounded-lg border border-black/[0.09] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#0B0B0F]/85 transition-colors hover:border-[#2563EB] hover:text-[#2563EB] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white/85 dark:hover:border-[#3B82F6] dark:hover:text-white"
                       >
                         <span className="max-w-[160px] truncate">{src.title}</span>
                         <ExternalLink className="h-2.5 w-2.5 shrink-0" />
@@ -1680,20 +1691,20 @@ export const CameraScannerView: React.FC = () => {
               )}
 
               {/* Mandatory Transparency Disclaimer */}
-              <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-center text-[10px] leading-relaxed text-[#9CA3AF]">
+              <p className="rounded-xl border border-black/[0.06] bg-[#F5F5F7] px-3 py-2.5 text-center text-[10px] leading-relaxed text-[#52525B] dark:border-white/[0.07] dark:bg-white/[0.02] dark:text-[#9CA3AF]">
                 Fiyat ve stok bilgileri bilgilendirme amaçlıdır. Comflu doğrudan ürün satışı yapmaz
                 ve kullanıcıları doğrulanmış üçüncü taraf mağazalara yönlendirir.
               </p>
             </div>
 
             {/* Pinned Bottom Action Bar with Safe Area */}
-            <div className="border-t border-white/[0.08] bg-[#0B0C0F] px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+            <div className="border-t border-black/[0.08] bg-[#F5F5F7] px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 dark:border-white/[0.08] dark:bg-[#0B0C0F]">
               <button
                 type="button"
                 onClick={handleResetScan}
-                className="ease-comflu flex h-11 min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.12] bg-white/[0.05] text-xs font-semibold text-white transition-all hover:bg-white/[0.1] active:scale-[0.97]"
+                className="ease-comflu flex h-11 min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-black/[0.1] bg-white text-xs font-semibold text-[#0B0B0F] transition-all hover:bg-black/[0.04] active:scale-[0.97] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/[0.1]"
               >
-                <Camera className="h-4 w-4 text-[#60A5FA]" />
+                <Camera className="h-4 w-4 text-[#2563EB] dark:text-[#60A5FA]" />
                 <span>Başka Ürün veya Link Tara</span>
               </button>
             </div>

@@ -1,5 +1,77 @@
 import { CameraScanResult, ReelCategory, StockStatus, StoreName, StoreOffer } from '../types/commerce';
-import { buildStoreSearchUrl } from './pricing';
+import {
+  buildStoreSearchUrl,
+  canonicalizeProductTitle,
+  enforceRealisticUSDPrice,
+  formatDeliveryEstimateTR,
+  formatUSD,
+  generateStoreOffersForPrice,
+} from './pricing';
+
+function sanitizeCameraScanResult(raw: CameraScanResult): CameraScanResult {
+  const category = raw.category || 'Tech';
+  const cleanName = canonicalizeProductTitle(raw.productName || raw.name || 'Öne Çıkan Ürün');
+  const rawOffers = Array.isArray(raw.offers) ? raw.offers : [];
+
+  const rawLowest =
+    rawOffers.length > 0
+      ? Math.min(...rawOffers.map((o) => Number(o.price) || 0).filter((n) => n > 0))
+      : Number(raw.bestPrice) || 0;
+
+  const realisticBase = enforceRealisticUSDPrice(cleanName, rawLowest || raw.bestPrice, category);
+
+  const normalizedOffers: StoreOffer[] =
+    rawOffers.length > 0
+      ? rawOffers
+          .map((o, idx) => {
+            const safePrice = enforceRealisticUSDPrice(cleanName, Number(o.price) || realisticBase, category);
+            const adjusted =
+              idx === 0
+                ? Math.min(safePrice, realisticBase)
+                : Math.max(realisticBase, safePrice);
+            return {
+              ...o,
+              price: adjusted < 100 ? Number(adjusted.toFixed(2)) : Math.round(adjusted),
+              currency: 'USD',
+              deliveryEstimate: formatDeliveryEstimateTR(o.deliveryEstimate, o.deliveryDays),
+              url: o.url && o.url.startsWith('http') ? o.url : buildStoreSearchUrl(o.store, cleanName),
+            };
+          })
+          .sort((a, b) => a.price + a.shippingCost - (b.price + b.shippingCost))
+      : generateStoreOffersForPrice(cleanName, realisticBase, raw.id || `scan-${Date.now()}`, category);
+
+  const bestPrice = normalizedOffers[0]
+    ? normalizedOffers[0].price + normalizedOffers[0].shippingCost
+    : realisticBase;
+
+  return {
+    ...raw,
+    productName: cleanName,
+    name: cleanName,
+    bestPrice,
+    offers: normalizedOffers,
+    priceHistory30d:
+      Array.isArray(raw.priceHistory30d) && raw.priceHistory30d.length >= 2
+        ? raw.priceHistory30d.map((p) => enforceRealisticUSDPrice(cleanName, p, category))
+        : [
+            Math.round(bestPrice * 1.12),
+            Math.round(bestPrice * 1.09),
+            Math.round(bestPrice * 1.05),
+            Math.round(bestPrice * 1.02),
+            Math.round(bestPrice),
+          ],
+    priceAnalysis: raw.priceAnalysis
+      ? {
+          ...raw.priceAnalysis,
+          fairRangeMin: Math.round(bestPrice * 0.94),
+          fairRangeMax: Math.round(bestPrice * 1.12),
+          verdict:
+            raw.priceAnalysis.verdict ||
+            `${cleanName} için doğrulanmış en iyi ABD piyasa fiyatı ${formatUSD(bestPrice)}.`,
+        }
+      : undefined,
+  };
+}
 
 export type ScanOutcome =
   | {
@@ -356,15 +428,15 @@ async function callDirectGeminiIfStaticHost(
 
   return {
     ok: true,
-    result: {
+    result: sanitizeCameraScanResult({
       id: `direct-scan-${Date.now()}`,
       productName,
       name: productName,
-      brand: String(parsed.brand || productName.split(' ')[0] || 'Featured'),
-      variant: String(parsed.variant || 'Standard Edition'),
+      brand: String(parsed.brand || productName.split(' ')[0] || 'Comflu'),
+      variant: String(parsed.variant || 'Standart Sürüm'),
       category: normalizeCategory(parsed.category),
-      description: String(parsed.worthItSummary || `Verified deal at $${bestPrice}.`),
-      worthItSummary: String(parsed.worthItSummary || `Verified deal at $${bestPrice}.`),
+      description: String(parsed.worthItSummary || `Doğrulanmış ABD piyasa fiyatı ${formatUSD(bestPrice)}.`),
+      worthItSummary: String(parsed.worthItSummary || `Doğrulanmış ABD piyasa fiyatı ${formatUSD(bestPrice)}.`),
       observedDetails: String(parsed.observedDetails || ''),
       capturedImageUrl,
       confidence,
@@ -395,10 +467,10 @@ async function callDirectGeminiIfStaticHost(
           return {
             id: `direct-alt-${Date.now()}-${idx}`,
             name,
-            brand: String(a?.brand || name.split(' ')[0] || 'Value Pick'),
-            price: Math.max(9, Math.round(Number(a?.price) || bestPrice * 0.7)),
+            brand: String(a?.brand || name.split(' ')[0] || 'Akıllı Seçim'),
+            price: Math.max(12, Math.round(Number(a?.price) || bestPrice * 0.7)),
             store,
-            reason: String(a?.reason || 'Lower-priced alternative with comparable features.'),
+            reason: String(a?.reason || 'Benzer özelliklere sahip daha uygun fiyatlı alternatif.'),
             url: buildStoreSearchUrl(store, name || productName),
           };
         })
@@ -408,13 +480,13 @@ async function callDirectGeminiIfStaticHost(
       priceAnalysis: {
         fairRangeMin: Math.round(bestPrice * 0.94),
         fairRangeMax: Math.round(bestPrice * 1.12),
-        verdict: String(parsed.worthItSummary || `Verified best price sits at $${bestPrice}.`),
-        buyingTip: 'Tap any retailer link below to check live stock and checkout.',
+        verdict: String(parsed.worthItSummary || `Doğrulanmış en iyi fiyat ${formatUSD(bestPrice)}.`),
+        buyingTip: 'Canlı stok ve satın alma için aşağıdaki mağazalardan birine dokunun.',
         googleShoppingUrl: `https://www.google.com/search?tbm=shop&q=${encoded}`,
         amazonUrl: `https://www.amazon.com/s?k=${encoded}`,
       },
       detectedVia,
-    },
+    }),
   };
 }
 
@@ -507,7 +579,7 @@ export async function scanProductFromImage(
       };
     }
 
-    const result: CameraScanResult = {
+    const result: CameraScanResult = sanitizeCameraScanResult({
       ...payload.result,
       offers: Array.isArray(payload.result.offers)
         ? payload.result.offers
@@ -516,7 +588,7 @@ export async function scanProductFromImage(
         : [],
       capturedImageUrl: imageDataUrl,
       detectedVia: detectedBarcode ? 'barcode' : 'vision',
-    };
+    });
 
     return { ok: true, result };
   } catch (err) {
@@ -605,7 +677,7 @@ export async function analyzeProductByQuery(
       };
     }
 
-    const result: CameraScanResult = {
+    const result: CameraScanResult = sanitizeCameraScanResult({
       ...payload.result,
       offers: Array.isArray(payload.result.offers)
         ? payload.result.offers
@@ -614,7 +686,7 @@ export async function analyzeProductByQuery(
         : [],
       capturedImageUrl,
       detectedVia,
-    };
+    });
 
     return { ok: true, result };
   } catch (err) {

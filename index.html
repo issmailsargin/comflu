@@ -4,24 +4,35 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#070709" />
-    <title>Comflu — Find What You See</title>
+    <title>Comflu — Gördüğünü Anında Bul</title>
     <meta
       name="description"
-      content="Comflu helps you identify products from videos, photos, and links and compare live prices across global third-party stores."
+      content="Comflu ile videolarda, fotoğraflarda ve bağlantılarda gördüğün ürünleri anında tanı ve doğrulanmış ABD mağaza fiyatlarını karşılaştır."
     />
     <meta property="og:site_name" content="Comflu" />
-    <meta property="og:title" content="Comflu — Find What You See" />
+    <meta property="og:title" content="Comflu — Gördüğünü Anında Bul" />
     <meta
       property="og:description"
-      content="Comflu helps you identify products from videos, photos, and links and compare live prices across global third-party stores."
+      content="Comflu ile videolarda, fotoğraflarda ve bağlantılarda gördüğün ürünleri anında tanı ve doğrulanmış ABD mağaza fiyatlarını karşılaştır."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Comflu — Find What You See" />
+    <meta name="twitter:title" content="Comflu — Gördüğünü Anında Bul" />
     <meta
       name="twitter:description"
-      content="Comflu helps you identify products from videos, photos, and links and compare live prices across global third-party stores."
+      content="Comflu ile videolarda, fotoğraflarda ve bağlantılarda gördüğün ürünleri anında tanı ve doğrulanmış ABD mağaza fiyatlarını karşılaştır."
     />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('comflu_theme_v1');
+          var isDark = saved !== 'light';
+          document.documentElement.classList.toggle('dark', isDark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#070709' : '#F5F5F7');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -29,7 +40,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#070709] text-white antialiased selection:bg-blue-600/30 selection:text-blue-200">
+  <body class="bg-[#F5F5F7] text-[#0B0B0F] antialiased transition-colors duration-250 selection:bg-blue-600/25 selection:text-blue-700 dark:bg-[#070709] dark:text-white dark:selection:bg-blue-600/30 dark:selection:text-blue-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

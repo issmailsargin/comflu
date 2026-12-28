@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Check,
   ExternalLink,
-  Globe,
   ScanLine,
   ShieldCheck,
   ShoppingBag,
@@ -11,6 +10,10 @@ import {
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import {
+  canonicalizeProductTitle,
+  formatDeliveryEstimateTR,
+  formatStockStatusTR,
+  formatUSD,
   getBestOffer,
   getSellerTrustScore,
   getStockStatus,
@@ -18,11 +21,11 @@ import {
   sortOffers,
 } from '../../utils/pricing';
 import {
-  formatRegionalPrice,
   getRegionalOffersForProduct,
   getRegionalPriceHistory,
 } from '../../utils/regionPricing';
 import { PriceHistorySparkline } from './PriceHistorySparkline';
+import { AnimatedPrice } from './AnimatedPrice';
 
 export const DesktopPricePanel: React.FC = () => {
   const {
@@ -30,7 +33,6 @@ export const DesktopPricePanel: React.FC = () => {
     filteredVideos,
     activeVideo,
     selectedProduct,
-    setRegion,
     addProductToBag,
     recordStoreClick,
     setActiveTab,
@@ -45,16 +47,9 @@ export const DesktopPricePanel: React.FC = () => {
 
   if (!currentReel || !currentProduct) return null;
 
-  const isTR = state.region === 'TR';
-  const { offers: regionalOffers, currency } = getRegionalOffersForProduct(
-    currentProduct,
-    state.region
-  );
-  const regionalHistory = getRegionalPriceHistory(
-    currentProduct,
-    state.region,
-    regionalOffers
-  );
+  const cleanName = canonicalizeProductTitle(currentProduct.name);
+  const { offers: regionalOffers } = getRegionalOffersForProduct(currentProduct, 'GLOBAL');
+  const regionalHistory = getRegionalPriceHistory(currentProduct, 'GLOBAL', regionalOffers);
 
   const bestOffer = getBestOffer(regionalOffers);
   const sortedOffers = sortOffers(regionalOffers, 'lowest-price', false);
@@ -62,7 +57,7 @@ export const DesktopPricePanel: React.FC = () => {
   const avgMarketPrice =
     regionalOffers.length > 0
       ? Math.max(
-          lowestTotal + (isTR ? 120 : 4),
+          lowestTotal + 6,
           Math.round(
             regionalOffers.reduce((sum, offer) => sum + getTotalPrice(offer), 0) /
               regionalOffers.length
@@ -75,73 +70,56 @@ export const DesktopPricePanel: React.FC = () => {
   return (
     <aside
       aria-label="Canlı Fiyat Analizi"
-      className="hidden h-[94dvh] w-[360px] shrink-0 flex-col overflow-hidden rounded-[28px] border border-white/[0.09] bg-[#111216]/95 text-white shadow-[0_24px_64px_rgba(0,0,0,0.65)] xl:flex"
+      className="hidden h-[94dvh] w-[360px] shrink-0 flex-col overflow-hidden rounded-[28px] border border-black/[0.08] bg-white/95 text-[#0B0B0F] shadow-[0_20px_50px_rgba(15,23,42,0.08)] transition-colors duration-250 dark:border-white/[0.09] dark:bg-[#111216]/95 dark:text-white dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] xl:flex"
     >
       {/* Header */}
-      <div className="border-b border-white/[0.08] px-5 py-4">
+      <div className="border-b border-black/[0.07] px-5 py-4 dark:border-white/[0.08]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold">
-            <span className="text-[#3B82F6]">{currentProduct.brand}</span>
-            <span className="text-white/25" aria-hidden="true">
+            <span className="text-[#2563EB] dark:text-[#3B82F6]">{currentProduct.brand}</span>
+            <span className="text-black/20 dark:text-white/25" aria-hidden="true">
               ·
             </span>
-            <span className="inline-flex items-center gap-1 text-[#10B981]">
+            <span className="inline-flex items-center gap-1 text-[#059669] dark:text-[#10B981]">
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>%{trustScore} Güven</span>
             </span>
           </div>
 
-          {/* Region Toggle */}
-          <div className="inline-flex items-center rounded-lg border border-white/[0.09] bg-[#070709] p-0.5 text-[10px] font-semibold">
-            <Globe className="mx-1 h-3 w-3 text-[#9CA3AF]" />
-            <button
-              type="button"
-              onClick={() => setRegion('TR')}
-              className={`rounded-md px-2 py-0.5 transition-colors ${
-                isTR ? 'bg-[#2563EB] text-white' : 'text-[#9CA3AF] hover:text-white'
-              }`}
-            >
-              TR ₺
-            </button>
-            <button
-              type="button"
-              onClick={() => setRegion('GLOBAL')}
-              className={`rounded-md px-2 py-0.5 transition-colors ${
-                !isTR ? 'bg-[#2563EB] text-white' : 'text-[#9CA3AF] hover:text-white'
-              }`}
-            >
-              USD $
-            </button>
-          </div>
+          <span className="rounded-lg border border-black/[0.08] bg-[#F5F5F7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52525B] dark:border-white/[0.09] dark:bg-[#070709] dark:text-[#9CA3AF]">
+            ABD · USD $
+          </span>
         </div>
 
-        <h2 className="mt-1.5 line-clamp-2 font-display text-base font-bold leading-snug text-white">
-          {currentProduct.name}
+        <h2 className="mt-1.5 line-clamp-2 font-display text-base font-bold leading-snug text-[#0B0B0F] dark:text-white">
+          {cleanName}
         </h2>
 
         <div className="mt-2 flex flex-wrap items-baseline gap-2">
-          <span className="font-mono text-2xl font-bold tabular-nums text-[#10B981]">
-            {formatRegionalPrice(lowestTotal, currency)}
-          </span>
-          <span className="font-mono text-xs tabular-nums text-[#9CA3AF] line-through">
-            {formatRegionalPrice(avgMarketPrice, currency)}
+          <AnimatedPrice
+            value={lowestTotal}
+            className="font-mono text-2xl font-bold text-[#059669] dark:text-[#10B981]"
+          />
+          <span className="font-mono text-xs tabular-nums text-[#71717A] line-through dark:text-[#9CA3AF]">
+            {formatUSD(avgMarketPrice)}
           </span>
           {savingsAmount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#10B981]/15 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#10B981]">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#059669]/12 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#059669] dark:bg-[#10B981]/15 dark:text-[#10B981]">
               <TrendingDown className="h-3 w-3" />
-              <span>{formatRegionalPrice(savingsAmount, currency)} Avantaj</span>
+              <span>{formatUSD(savingsAmount)} Avantaj</span>
             </span>
           )}
         </div>
       </div>
 
       {/* Body */}
-      <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+      <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4 pb-8">
         <div className="space-y-2">
           {sortedOffers.map((offer, idx) => {
             const total = getTotalPrice(offer);
             const isBest = idx === 0 && offer.inStock;
             const trust = getSellerTrustScore(offer);
+            const stockStatus = getStockStatus(offer);
             const saved = state.bag.some(
               (b) => b.productId === currentProduct.id && b.store === offer.store
             );
@@ -157,37 +135,39 @@ export const DesktopPricePanel: React.FC = () => {
             return (
               <div
                 key={offer.id}
-                className={`animate-card-enter ${staggerClass} rounded-2xl border p-3 transition-all duration-200 ease-comflu hover:border-white/20 ${
+                className={`animate-card-enter ${staggerClass} rounded-2xl border p-3 transition-all duration-200 ease-comflu ${
                   isBest
-                    ? 'border-[#10B981]/35 bg-[#10B981]/[0.08]'
-                    : 'border-white/[0.08] bg-white/[0.025]'
+                    ? 'border-[#059669]/35 bg-[#059669]/[0.07] dark:border-[#10B981]/35 dark:bg-[#10B981]/[0.08]'
+                    : 'border-black/[0.08] bg-[#F8F9FB] hover:border-black/15 dark:border-white/[0.08] dark:bg-white/[0.025] dark:hover:border-white/20'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-bold text-white">{offer.store}</span>
+                      <span className="text-xs font-bold text-[#0B0B0F] dark:text-white">
+                        {offer.store}
+                      </span>
                       {isBest && (
-                        <span className="rounded bg-[#10B981] px-1.5 py-0.5 text-[9px] font-bold text-[#070709]">
+                        <span className="rounded bg-[#059669] px-1.5 py-0.5 text-[9px] font-bold text-white dark:bg-[#10B981] dark:text-[#070709]">
                           En İyi Fiyat
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#9CA3AF]">
-                      <span className="text-[#10B981]">
-                        {getStockStatus(offer) === 'Out of Stock' ? 'Stok Yok' : 'Stokta'}
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#52525B] dark:text-[#9CA3AF]">
+                      <span className="text-[#059669] dark:text-[#10B981]">
+                        {formatStockStatusTR(stockStatus)}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>%{trust} Güven</span>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-0.5">
                         <Truck className="h-2.5 w-2.5" />
-                        {offer.deliveryEstimate}
+                        {formatDeliveryEstimateTR(offer.deliveryEstimate, offer.deliveryDays)}
                       </span>
                     </div>
                   </div>
-                  <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-white">
-                    {formatRegionalPrice(total, offer.currency || currency)}
+                  <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-[#0B0B0F] dark:text-white">
+                    {formatUSD(total)}
                   </span>
                 </div>
 
@@ -197,8 +177,8 @@ export const DesktopPricePanel: React.FC = () => {
                     onClick={() => addProductToBag(currentProduct, offer, currentReel.id)}
                     className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold transition-all ease-comflu active:scale-[0.96] ${
                       saved
-                        ? 'border-[#10B981]/40 bg-[#10B981]/15 text-[#10B981]'
-                        : 'border-white/[0.1] bg-white/[0.04] text-white/85 hover:bg-white/[0.09]'
+                        ? 'border-[#059669]/40 bg-[#059669]/12 text-[#059669] dark:border-[#10B981]/40 dark:bg-[#10B981]/15 dark:text-[#10B981]'
+                        : 'border-black/[0.09] bg-white text-[#0B0B0F] hover:bg-black/[0.04] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white/85 dark:hover:bg-white/[0.09]'
                     }`}
                   >
                     {saved ? <Check className="h-3 w-3" /> : <ShoppingBag className="h-3 w-3" />}
@@ -209,10 +189,10 @@ export const DesktopPricePanel: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => recordStoreClick(currentReel.id)}
-                    className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-xl px-3 text-[11px] font-semibold transition-all ease-comflu active:scale-[0.96] ${
+                    className={`btn-sheen inline-flex h-8 touch-manipulation items-center gap-1 rounded-xl px-3 text-[11px] font-semibold transition-all ease-comflu active:scale-[0.96] ${
                       isBest
-                        ? 'bg-white text-[#070709] hover:bg-zinc-100'
-                        : 'border border-white/[0.1] bg-white/[0.05] text-white hover:bg-white/[0.1]'
+                        ? 'bg-[#0B0B0F] text-white hover:bg-[#2563EB] dark:bg-white dark:text-[#070709] dark:hover:bg-zinc-100'
+                        : 'border border-black/[0.09] bg-white text-[#0B0B0F] hover:bg-black/[0.04] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/[0.1]'
                     }`}
                   >
                     <span>Mağazaya Git</span>
@@ -230,15 +210,13 @@ export const DesktopPricePanel: React.FC = () => {
           worthBreakdown={currentProduct.worthBreakdown}
           priceHistory30d={currentProduct.priceHistory30d}
           priceHistory={regionalHistory}
-          region={state.region}
-          currency={currency}
           currentLowest={lowestTotal}
           aiComment={currentProduct.aiComment || currentReel.aiComment}
         />
       </div>
 
       {/* Footer Quick Scan */}
-      <div className="border-t border-white/[0.08] px-5 py-3">
+      <div className="border-t border-black/[0.07] px-5 py-3 dark:border-white/[0.08]">
         <button
           type="button"
           onClick={() => setActiveTab('camera')}

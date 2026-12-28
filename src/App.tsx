@@ -13,9 +13,7 @@ import { AboutUsModal } from './components/comflu/AboutUsModal';
 import { WaitlistModal } from './components/comflu/WaitlistModal';
 import { ToastStack } from './components/comflu/ToastStack';
 import { LegalReaderModal } from './components/comflu/LegalReaderModal';
-import { WelcomeAuthOverlay } from './components/comflu/WelcomeAuthOverlay';
 import { HowToUseModal } from './components/comflu/HowToUseModal';
-import { ProfileModal } from './components/comflu/ProfileModal';
 import { ErrorBoundary } from './components/comflu/ErrorBoundary';
 import { AdminAutomationView } from './components/comflu/AdminAutomationView';
 
@@ -28,11 +26,11 @@ const ComfluAppShell: React.FC = () => {
   });
 
   return (
-    <div className="relative h-[100dvh] min-h-[100dvh] w-full overflow-hidden overflow-x-hidden bg-[#070709] text-white">
-      {/* Subtle Ambient Obsidian Radial Depth */}
+    <div className="relative h-[100dvh] min-h-[100dvh] w-full overflow-hidden overflow-x-hidden bg-[#F5F5F7] text-[#0B0B0F] transition-colors duration-250 dark:bg-[#070709] dark:text-white">
+      {/* Subtle Ambient Radial Depth */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 opacity-60"
+        className="pointer-events-none fixed inset-0 z-0 opacity-45 dark:opacity-60"
         style={{
           background:
             'radial-gradient(ellipse 65% 45% at 50% -10%, rgba(37, 99, 235, 0.14), transparent 70%)',
@@ -41,7 +39,7 @@ const ComfluAppShell: React.FC = () => {
 
       {/* Mobile-Only Sleek Top Navigation Bar */}
       <div className="absolute inset-x-0 top-0 z-30 md:hidden">
-        <TopHeader />
+        <TopHeader onOpenDocument={setLegalDoc} />
       </div>
 
       {/* Tablet & Desktop Floating Expanding Glass Sidebar */}
@@ -65,17 +63,15 @@ const ComfluAppShell: React.FC = () => {
       {/* Mobile Liquid Glass Floating Bottom Dock */}
       <BottomNav />
 
-      {/* Portaled Modals, Sheets, Onboarding & Toast Feedback (all outside Reels DOM tree) */}
+      {/* Portaled Modals, Sheets, Auto-Launch Guide + Privacy & Toast Feedback (all outside Reels DOM tree) */}
       <CommentsSheet />
       <ComfluIntroModal />
       <AboutUsModal onOpenDocument={setLegalDoc} />
       <WaitlistModal />
-      <ProfileModal onOpenDocument={setLegalDoc} />
       <HowToUseModal />
-      <WelcomeAuthOverlay onOpenDocument={setLegalDoc} />
       <ToastStack />
 
-      {/* Full Legal Document Reader (Portaled above Welcome & Profile) */}
+      {/* Full Legal Document Reader */}
       <LegalReaderModal
         activeDoc={legalDoc}
         onSelectDoc={setLegalDoc}
