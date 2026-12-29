@@ -559,7 +559,9 @@ app.post('/api/user/price-alerts', (req, res) => {
   });
 });
 
-// GET /api/reels - Return curated, published automation & user-uploaded reels feed
+const persistedKvReelsLocal: Array<Record<string, unknown>> = [];
+
+// GET /api/reels - Return globally persisted Reels, published automation & curated reels
 app.get('/api/reels', async (req, res) => {
   const currentUserId = currentActiveUserId;
   const userLikes = currentUserId ? (userLikedReelsStore.get(currentUserId) || new Set()) : new Set();
@@ -579,13 +581,39 @@ app.get('/api/reels', async (req, res) => {
 
   res.json({
     success: true,
-    reels: formattedReels,
+    items: persistedKvReelsLocal,
+    reels: [...persistedKvReelsLocal, ...formattedReels],
     automationReels,
   });
 });
 
-// POST /api/reels - Upload / Publish a new user reel with AI product tags
+// POST /api/reels - Persist a Creator Studio Reel (supports both flat Cloudflare KV schema and legacy { reel } payload)
 app.post('/api/reels', (req, res) => {
+  if (req.body && typeof req.body.youtube_id === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(req.body.youtube_id.trim())) {
+    const ytId = req.body.youtube_id.trim();
+    const productName = String(req.body.product_name || '').trim().slice(0, 120);
+    const priceUsd = Number(req.body.price_usd);
+    if (!productName || !Number.isFinite(priceUsd) || priceUsd < 1 || priceUsd > 25000) {
+      return res.status(400).json({ error: 'Invalid product_name or price_usd.' });
+    }
+    const saved = {
+      id: `kv-${ytId}-${Date.now().toString(36)}`,
+      youtube_id: ytId,
+      product_name: productName,
+      brand: String(req.body.brand || productName.split(/\s+/)[0] || 'Comflu').slice(0, 60),
+      category: String(req.body.category || 'Tech'),
+      creator_name: String(req.body.creator_name || 'Comflu İçerik Üreticisi').slice(0, 80),
+      description: String(req.body.description || '').slice(0, 300),
+      price_usd: Math.round(priceUsd * 100) / 100,
+      stores: Array.isArray(req.body.stores) ? req.body.stores.slice(0, 6) : [],
+      created_at: new Date().toISOString(),
+    };
+    const existingIdx = persistedKvReelsLocal.findIndex((item) => item.youtube_id === ytId);
+    if (existingIdx !== -1) persistedKvReelsLocal.splice(existingIdx, 1);
+    persistedKvReelsLocal.unshift(saved);
+    return res.status(201).json(saved);
+  }
+
   const { reel } = req.body;
   if (!reel || !reel.title || !reel.product) {
     return res.status(400).json({ success: false, error: 'Reel data and tagged product are required.' });

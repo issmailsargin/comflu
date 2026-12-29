@@ -600,6 +600,22 @@ export interface SyncFeedResult {
   syncedCount: number;
 }
 
+function deduplicatePostsByYoutubeId(posts: VideoPost[]): VideoPost[] {
+  const seenYt = new Set<string>();
+  const seenIds = new Set<string>();
+  const result: VideoPost[] = [];
+  for (const post of posts) {
+    if (!post?.id || seenIds.has(post.id)) continue;
+    if (post.youtubeId) {
+      if (seenYt.has(post.youtubeId)) continue;
+      seenYt.add(post.youtubeId);
+    }
+    seenIds.add(post.id);
+    result.push(post);
+  }
+  return result;
+}
+
 export async function syncDiscoveryFeed(options?: {
   existingCreatorPosts?: VideoPost[];
   shuffleFallback?: boolean;
@@ -608,7 +624,10 @@ export async function syncDiscoveryFeed(options?: {
     options?.existingCreatorPosts ?? loadCreatorPublishedVideos().map(creatorItemToVideoPost);
 
   const autoImported = buildAutoImportedReelPosts();
-  const scalableFeed = await fetchScalableYouTubeFeed();
+  const [scalableFeed, persistedGlobalPosts] = await Promise.all([
+    fetchScalableYouTubeFeed(),
+    import('./reelsPersistenceService').then((m) => m.fetchGlobalPersistedReels()).catch(() => []),
+  ]);
   const baseReels = scalableFeed.posts.filter((p) => !isYouTubeVideoBroken(p.youtubeId));
 
   let automationPosts: VideoPost[] = [];
@@ -697,16 +716,18 @@ export async function syncDiscoveryFeed(options?: {
           });
 
         if (remotePosts.length > 0) {
+          const mergedAll = deduplicatePostsByYoutubeId([
+            ...persistedGlobalPosts,
+            ...automationPosts,
+            ...creatorPosts,
+            ...remotePosts,
+            ...autoImported,
+            ...baseReels,
+          ]);
           return {
-            videos: [
-              ...automationPosts,
-              ...creatorPosts,
-              ...remotePosts,
-              ...autoImported,
-              ...baseReels,
-            ],
+            videos: mergedAll,
             source: 'remote-r2',
-            syncedCount: remotePosts.length + automationPosts.length,
+            syncedCount: mergedAll.length,
           };
         }
       }
@@ -720,15 +741,22 @@ export async function syncDiscoveryFeed(options?: {
       ? [...baseReels.slice(1), baseReels[0]]
       : baseReels;
 
+  const mergedDefault = deduplicatePostsByYoutubeId([
+    ...persistedGlobalPosts,
+    ...automationPosts,
+    ...creatorPosts,
+    ...autoImported,
+    ...orderedBase,
+  ]);
+
   return {
-    videos: [...automationPosts, ...creatorPosts, ...autoImported, ...orderedBase],
+    videos: mergedDefault,
     source:
-      automationPosts.length > 0
+      persistedGlobalPosts.length > 0 || automationPosts.length > 0
         ? 'remote-r2'
         : scalableFeed.mode === 'live-api'
         ? 'youtube-live'
         : 'verified-shorts',
-    syncedCount:
-      orderedBase.length + autoImported.length + creatorPosts.length + automationPosts.length,
+    syncedCount: mergedDefault.length,
   };
 }

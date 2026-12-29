@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PlusCircle, Sparkles } from 'lucide-react';
+import { CheckCircle2, PlusCircle, Shuffle, Sparkles } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
-import { VideoPost } from '../../types/commerce';
+import { CategoryFilter, VideoPost } from '../../types/commerce';
 import {
   isYouTubeVideoBroken,
   markYouTubeVideoBroken,
@@ -10,13 +10,22 @@ import { VideoSlide } from './VideoSlide';
 import { ProductBottomSheet } from './ProductBottomSheet';
 import { DesktopPricePanel } from './DesktopPricePanel';
 
-interface InfiniteSlideEntry {
+const END_SLIDE_KEY = '__comflu_end_of_feed__';
+
+const QUICK_CATEGORIES: Array<{ id: CategoryFilter; label: string }> = [
+  { id: 'All', label: 'Tümü' },
+  { id: 'Tech', label: 'Teknoloji' },
+  { id: 'Fashion', label: 'Moda' },
+  { id: 'Beauty', label: 'Güzellik' },
+  { id: 'Gadgets', label: 'Ev & Yaşam' },
+];
+
+interface FeedSlideEntry {
   instanceKey: string;
   video: VideoPost;
-  cycleIndex: number;
 }
 
-function createShuffledCycle(source: VideoPost[], avoidFirstId?: string): VideoPost[] {
+function createShuffledOrder(source: VideoPost[], avoidFirstId?: string): VideoPost[] {
   if (source.length <= 1) return [...source];
   const copy = [...source];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -34,7 +43,6 @@ export const VideoFeedStage: React.FC = () => {
   const {
     state,
     filteredVideos,
-    activeVideo,
     setActiveCategory,
     setActiveVideo,
     setActiveTab,
@@ -42,6 +50,7 @@ export const VideoFeedStage: React.FC = () => {
 
   const [brokenYtIds, setBrokenYtIds] = useState<string[]>([]);
   const [isMuted, setIsMuted] = useState(true);
+  const [shuffleSeed, setShuffleSeed] = useState(0);
 
   const baseVideos = useMemo(() => {
     const brokenSet = new Set(brokenYtIds);
@@ -50,13 +59,11 @@ export const VideoFeedStage: React.FC = () => {
     );
   }, [filteredVideos, brokenYtIds]);
 
-  const currentReel = activeVideo ?? baseVideos[0] ?? state.videos[0] ?? null;
-
   const containerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const wheelLockUntilRef = useRef<number>(0);
 
-  const [infiniteSlides, setInfiniteSlides] = useState<InfiniteSlideEntry[]>([]);
+  const [slides, setSlides] = useState<FeedSlideEntry[]>([]);
   const [activeInstanceKey, setActiveInstanceKey] = useState<string>('');
 
   const baseSignature = useMemo(
@@ -74,68 +81,60 @@ export const VideoFeedStage: React.FC = () => {
     setBrokenYtIds((prev) => (prev.includes(youtubeId) ? prev : [...prev, youtubeId]));
   }, []);
 
-  // Reset feed cleanly to index 0 and autoplay immediately on category switch or video list update
+  // Build single-pass unique feed (zero repetitive short looping) and snap to index 0 on reset
   useEffect(() => {
     if (baseVideos.length === 0) {
-      setInfiniteSlides([]);
+      setSlides([]);
       setActiveInstanceKey('');
       return;
     }
 
-    const cycle0: InfiniteSlideEntry[] = baseVideos.map((video, idx) => ({
-      instanceKey: `${video.id}__c0_${idx}`,
+    const ordered =
+      shuffleSeed > 0 ? createShuffledOrder(baseVideos, slides[0]?.video.id) : baseVideos;
+
+    const nextSlides: FeedSlideEntry[] = ordered.map((video, idx) => ({
+      instanceKey: `${video.id}__s${shuffleSeed}_${idx}`,
       video,
-      cycleIndex: 0,
     }));
 
-    const lastId = cycle0[cycle0.length - 1]?.video.id;
-    const cycle1Videos = createShuffledCycle(baseVideos, lastId);
-    const cycle1: InfiniteSlideEntry[] = cycle1Videos.map((video, idx) => ({
-      instanceKey: `${video.id}__c1_${idx}`,
-      video,
-      cycleIndex: 1,
-    }));
+    setSlides(nextSlides);
 
-    const combined = [...cycle0, ...cycle1];
-    setInfiniteSlides(combined);
+    // If a specific activeVideoId was explicitly requested (e.g., jumping from Creator Studio), preserve it
+    const requestedEntry = nextSlides.find((s) => s.video.id === state.activeVideoId);
+    const initialEntry = shuffleSeed === 0 && requestedEntry ? requestedEntry : nextSlides[0];
 
-    const firstEntry = combined[0];
-    if (firstEntry) {
-      setActiveInstanceKey(firstEntry.instanceKey);
-      setActiveVideo(firstEntry.video.id);
+    if (initialEntry) {
+      setActiveInstanceKey(initialEntry.instanceKey);
+      setActiveVideo(initialEntry.video.id);
     }
 
     if (containerRef.current) {
-      containerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+      if (initialEntry === nextSlides[0]) {
+        containerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+      } else {
+        window.requestAnimationFrame(() => {
+          const el = slideRefs.current.get(initialEntry.instanceKey);
+          if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+        });
+      }
     }
-  }, [baseSignature]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseSignature, shuffleSeed]);
 
-  const appendInfiniteCycle = useCallback(() => {
-    if (baseVideos.length === 0) return;
-    setInfiniteSlides((prev) => {
-      const nextCycleIdx = prev.length > 0 ? prev[prev.length - 1].cycleIndex + 1 : 0;
-      const lastId = prev[prev.length - 1]?.video.id;
-      const shuffled = createShuffledCycle(baseVideos, lastId);
-      const nextEntries: InfiniteSlideEntry[] = shuffled.map((video, idx) => ({
-        instanceKey: `${video.id}__c${nextCycleIdx}_${idx}`,
-        video,
-        cycleIndex: nextCycleIdx,
-      }));
-      return [...prev, ...nextEntries];
-    });
-  }, [baseVideos]);
+  const totalSnapCount = slides.length > 0 ? slides.length + 1 : 0; // +1 for clean End-of-Feed slide
 
   const activeSlideIndex = useMemo(() => {
-    const idx = infiniteSlides.findIndex((s) => s.instanceKey === activeInstanceKey);
+    if (activeInstanceKey === END_SLIDE_KEY) return slides.length;
+    const idx = slides.findIndex((s) => s.instanceKey === activeInstanceKey);
     if (idx !== -1) return idx;
-    const byVideo = infiniteSlides.findIndex((s) => s.video.id === state.activeVideoId);
+    const byVideo = slides.findIndex((s) => s.video.id === state.activeVideoId);
     return Math.max(0, byVideo);
-  }, [infiniteSlides, activeInstanceKey, state.activeVideoId]);
+  }, [slides, activeInstanceKey, state.activeVideoId]);
 
-  // IntersectionObserver (threshold: 0.75) for instant autoplay on swipe + endless cycle append
+  // IntersectionObserver (threshold: 0.75) for instant autoplay on swipe & clean end-of-feed detection
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || infiniteSlides.length === 0) return;
+    if (!container || slides.length === 0) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -151,17 +150,11 @@ export const VideoFeedStage: React.FC = () => {
         if (!bestEntry) return;
         const instKey = bestEntry.target.getAttribute('data-instance-key');
         const vidId = bestEntry.target.getAttribute('data-video-id');
-        const idxAttr = Number(bestEntry.target.getAttribute('data-slide-index'));
         if (instKey) {
           setActiveInstanceKey(instKey);
         }
         if (vidId) {
           setActiveVideo(vidId);
-        } else if (currentReel?.id) {
-          setActiveVideo(currentReel.id);
-        }
-        if (!Number.isNaN(idxAttr) && idxAttr >= infiniteSlides.length - 3) {
-          appendInfiniteCycle();
         }
       },
       { root: container, threshold: [0.75] }
@@ -169,42 +162,51 @@ export const VideoFeedStage: React.FC = () => {
 
     slideRefs.current.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [infiniteSlides, setActiveVideo, appendInfiniteCycle, currentReel]);
+  }, [slides, setActiveVideo]);
 
   // Keep programmatic video jump in sync (e.g., from Creator Studio "Akışta Aç")
   const lastSyncedVideoId = useRef<string>(state.activeVideoId);
   useEffect(() => {
     if (state.activeVideoId && state.activeVideoId !== lastSyncedVideoId.current) {
       lastSyncedVideoId.current = state.activeVideoId;
-      const currentEntry = infiniteSlides.find((s) => s.instanceKey === activeInstanceKey);
+      const currentEntry = slides.find((s) => s.instanceKey === activeInstanceKey);
       if (currentEntry?.video.id === state.activeVideoId) return;
 
-      const targetEntry = infiniteSlides.find((s) => s.video.id === state.activeVideoId);
+      const targetEntry = slides.find((s) => s.video.id === state.activeVideoId);
       if (targetEntry) {
         setActiveInstanceKey(targetEntry.instanceKey);
         const el = slideRefs.current.get(targetEntry.instanceKey);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
-  }, [state.activeVideoId, infiniteSlides, activeInstanceKey]);
+  }, [state.activeVideoId, slides, activeInstanceKey]);
 
   const scrollToSlideIndex = useCallback(
     (index: number) => {
-      const clamped = Math.max(0, Math.min(infiniteSlides.length - 1, index));
-      const target = infiniteSlides[clamped];
+      if (totalSnapCount === 0) return;
+      const clamped = Math.max(0, Math.min(totalSnapCount - 1, index));
+
+      if (clamped === slides.length) {
+        setActiveInstanceKey(END_SLIDE_KEY);
+        const endEl = slideRefs.current.get(END_SLIDE_KEY);
+        if (endEl) endEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      const target = slides[clamped];
       if (!target) return;
       lastSyncedVideoId.current = target.video.id;
       setActiveInstanceKey(target.instanceKey);
       setActiveVideo(target.video.id);
       const el = slideRefs.current.get(target.instanceKey);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-      if (clamped >= infiniteSlides.length - 3) {
-        appendInfiniteCycle();
-      }
     },
-    [infiniteSlides, setActiveVideo, appendInfiniteCycle]
+    [slides, totalSnapCount, setActiveVideo]
   );
+
+  const handleShuffleRestart = useCallback(() => {
+    setShuffleSeed((prev) => prev + 1);
+  }, []);
 
   // Smooth PC mouse wheel / trackpad snap (1 clean slide per flick, never interferes with touch)
   const handleWheelSnap = useCallback(
@@ -217,7 +219,7 @@ export const VideoFeedStage: React.FC = () => {
         state.introModalOpen ||
         state.aboutModalOpen ||
         state.waitlistModal.open ||
-        infiniteSlides.length <= 1
+        totalSnapCount <= 1
       ) {
         return;
       }
@@ -232,7 +234,7 @@ export const VideoFeedStage: React.FC = () => {
 
       const direction = e.deltaY > 0 ? 1 : -1;
       const nextIndex = activeSlideIndex + direction;
-      if (nextIndex < 0 || nextIndex >= infiniteSlides.length) return;
+      if (nextIndex < 0 || nextIndex >= totalSnapCount) return;
 
       e.preventDefault();
       wheelLockUntilRef.current = now + 380;
@@ -246,7 +248,7 @@ export const VideoFeedStage: React.FC = () => {
       state.introModalOpen,
       state.aboutModalOpen,
       state.waitlistModal.open,
-      infiniteSlides.length,
+      totalSnapCount,
       activeSlideIndex,
       scrollToSlideIndex,
     ]
@@ -267,7 +269,7 @@ export const VideoFeedStage: React.FC = () => {
       ) {
         return;
       }
-      if (e.key === 'ArrowDown' && activeSlideIndex < infiniteSlides.length - 1) {
+      if (e.key === 'ArrowDown' && activeSlideIndex < totalSnapCount - 1) {
         e.preventDefault();
         scrollToSlideIndex(activeSlideIndex + 1);
       } else if (e.key === 'ArrowUp' && activeSlideIndex > 0) {
@@ -279,7 +281,7 @@ export const VideoFeedStage: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeSlideIndex,
-    infiniteSlides.length,
+    totalSnapCount,
     scrollToSlideIndex,
     state.activeTab,
     state.commentsVideoId,
@@ -303,7 +305,7 @@ export const VideoFeedStage: React.FC = () => {
                 Bu kategoride henüz video yok
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-                Tüm videoları keşfet veya İçerik Stüdyosu üzerinden yeni Reels ekle.
+                Tüm videoları keşfet veya İçerik Stüdyosu üzerinden yeni Shorts ekle.
               </p>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 <button
@@ -330,7 +332,7 @@ export const VideoFeedStage: React.FC = () => {
             onWheel={handleWheelSnap}
             className="no-scrollbar relative h-[100dvh] min-h-[100dvh] w-full shrink-0 snap-y snap-mandatory overflow-y-scroll overscroll-y-contain [-webkit-overflow-scrolling:touch]"
           >
-            {infiniteSlides.map((slide, idx) => {
+            {slides.map((slide, idx) => {
               // 60FPS Virtualization: ONLY currentIndex - 1, currentIndex, and currentIndex + 1 mount active iframes
               const shouldMountMedia = Math.abs(idx - activeSlideIndex) <= 1;
 
@@ -357,6 +359,81 @@ export const VideoFeedStage: React.FC = () => {
                 </div>
               );
             })}
+
+            {/* Clean End-of-Feed Slide (replaces repetitive short looping) */}
+            <div
+              key={END_SLIDE_KEY}
+              data-instance-key={END_SLIDE_KEY}
+              data-slide-index={slides.length}
+              ref={(node) => {
+                if (node) slideRefs.current.set(END_SLIDE_KEY, node);
+                else slideRefs.current.delete(END_SLIDE_KEY);
+              }}
+              className="relative flex h-[100dvh] min-h-[100dvh] w-full shrink-0 snap-start snap-always items-center justify-center overflow-hidden p-6 pt-24 pb-28"
+            >
+              <div className="w-full max-w-sm rounded-[28px] border border-black/[0.08] bg-white/95 p-6 text-center shadow-[0_24px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl dark:border-white/[0.1] dark:bg-[#111216]/95 dark:shadow-[0_28px_72px_rgba(0,0,0,0.75)]">
+                <div className="mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-[#059669]/12 text-[#059669] dark:bg-emerald-500/15 dark:text-emerald-400">
+                  <CheckCircle2 className="h-6 w-6" />
+                </div>
+
+                <h2 className="mt-4 font-display text-lg font-bold tracking-[-0.02em] text-[#0B0B0F] dark:text-white">
+                  Tüm videoları inceledin
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
+                  Yeni bir Shorts ekle veya kategorileri keşfet — {slides.length} ürün videosunun
+                  tamamını gördün.
+                </p>
+
+                <div className="mt-5 flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleShuffleRestart}
+                    className="btn-sheen ease-comflu flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#0B1226] px-4 text-xs font-semibold text-white shadow-[0_10px_26px_rgba(11,18,38,0.2)] transition-all hover:bg-[#2563EB] active:scale-[0.97] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
+                  >
+                    <Shuffle className="h-4 w-4" />
+                    <span>Karıştır &amp; Baştan İzle</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('post')}
+                    className="ease-comflu flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-2xl border border-black/[0.1] bg-[#F5F5F7] px-4 text-xs font-semibold text-[#0B0B0F] transition-all hover:bg-black/[0.06] active:scale-[0.97] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/[0.1]"
+                  >
+                    <PlusCircle className="h-4 w-4 text-[#2563EB] dark:text-[#60A5FA]" />
+                    <span>Yeni Shorts Ekle</span>
+                  </button>
+                </div>
+
+                {/* Quick Category Explorer */}
+                <div className="mt-5 border-t border-black/[0.07] pt-4 dark:border-white/[0.08]">
+                  <p className="mb-2.5 text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
+                    Kategorileri Keşfet
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {QUICK_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setShuffleSeed(0);
+                          setActiveCategory(cat.id);
+                          if (containerRef.current) {
+                            containerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+                          }
+                        }}
+                        className={`ease-comflu rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition-all active:scale-[0.96] ${
+                          state.activeCategory === cat.id
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-[#F5F5F7] text-[#52525B] hover:text-[#0B0B0F] dark:bg-white/[0.05] dark:text-[#9CA3AF] dark:hover:text-white'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </div>

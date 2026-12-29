@@ -9,10 +9,9 @@ interface ComfluLogoProps {
 }
 
 /**
- * Official Comflu geometric emblem:
+ * Official Comflu geometric emblem fallback SVG:
  * Concentric double-stroke "C" with precision stepped notches at the upper-right
- * and lower-right open ends. Renders in deep midnight-navy (#0B1226) in Light Mode
- * and pure white (#FFFFFF) in Dark Mode.
+ * and lower-right open ends.
  */
 export const ComfluMarkSvg: React.FC<{ className?: string }> = ({ className = 'h-6 w-6' }) => (
   <svg
@@ -22,7 +21,6 @@ export const ComfluMarkSvg: React.FC<{ className?: string }> = ({ className = 'h
     aria-hidden="true"
     className={className}
   >
-    {/* Outer geometric C stroke with upper-right & lower-right stepped notches */}
     <path
       d="M49.5 16.2L44.2 12.2L41.4 15.2A21.5 21.5 0 1 0 41.4 48.8L44.2 51.8L49.5 47.8"
       stroke="currentColor"
@@ -30,7 +28,6 @@ export const ComfluMarkSvg: React.FC<{ className?: string }> = ({ className = 'h
       strokeLinecap="butt"
       strokeLinejoin="miter"
     />
-    {/* Precision outer stepped corner caps echoing the reference emblem */}
     <path
       d="M45.8 19.6L42.3 16.8L39.6 19.6"
       stroke="currentColor"
@@ -45,7 +42,6 @@ export const ComfluMarkSvg: React.FC<{ className?: string }> = ({ className = 'h
       strokeLinecap="butt"
       strokeLinejoin="miter"
     />
-    {/* Inner concentric bold C arc */}
     <path
       d="M41.8 22.8A13.6 13.6 0 1 0 41.8 41.2"
       stroke="currentColor"
@@ -62,6 +58,8 @@ export const ComfluLogo: React.FC<ComfluLogoProps> = ({
   subtitle,
   className = '',
 }) => {
+  const [imgFailed, setImgFailed] = React.useState(false);
+
   const badgeClasses =
     size === 'sm'
       ? 'h-8 w-8 rounded-xl'
@@ -81,13 +79,31 @@ export const ComfluLogo: React.FC<ComfluLogoProps> = ({
 
   const markNode = withBadge ? (
     <span
-      className={`flex shrink-0 items-center justify-center border border-[#0B1226]/[0.08] bg-[#EEF4FF] text-[#0B1226] shadow-[0_4px_14px_rgba(11,18,38,0.08)] transition-colors duration-250 dark:border-white/[0.14] dark:bg-white/[0.08] dark:text-white dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)] ${badgeClasses}`}
+      className={`flex shrink-0 items-center justify-center overflow-hidden border border-[#0B1226]/[0.08] bg-[#E3F0F9] text-[#0B1226] shadow-[0_4px_14px_rgba(11,18,38,0.08)] transition-colors duration-250 dark:border-white/[0.14] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)] ${badgeClasses}`}
     >
-      <ComfluMarkSvg className={svgClasses} />
+      {!imgFailed ? (
+        <img
+          src="/comflu-logo.png?v=3"
+          alt="Comflu"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-contain"
+        />
+      ) : (
+        <ComfluMarkSvg className={svgClasses} />
+      )}
     </span>
   ) : (
-    <span className="flex shrink-0 items-center justify-center text-[#0B1226] dark:text-white">
-      <ComfluMarkSvg className={svgClasses} />
+    <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-xl text-[#0B1226] dark:text-white">
+      {!imgFailed ? (
+        <img
+          src="/comflu-logo.png?v=3"
+          alt="Comflu"
+          onError={() => setImgFailed(true)}
+          className={`${svgClasses} rounded-lg object-contain`}
+        />
+      ) : (
+        <ComfluMarkSvg className={svgClasses} />
+      )}
     </span>
   );
 
@@ -113,7 +129,7 @@ export const ComfluLogo: React.FC<ComfluLogoProps> = ({
       {markNode}
       <span className="min-w-0">
         <span
-          className={`block whitespace-nowrap font-display font-extrabold leading-tight tracking-[-0.02em] text-[#0B1226] dark:text-white ${wordmarkClasses}`}
+          className={`block whitespace-nowrap font-display font-extrabold leading-tight tracking-[-0.02em] text-[#0B0B0F] dark:text-white ${wordmarkClasses}`}
         >
           Comflu
         </span>

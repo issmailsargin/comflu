@@ -4,6 +4,8 @@ export type StoreName =
   | 'Google Store'
   | 'Best Buy'
   | 'Sephora'
+  | 'Ulta'
+  | 'Nordstrom'
   | 'Nike'
   | 'eBay'
   | 'Apple Store'

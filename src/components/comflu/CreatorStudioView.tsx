@@ -25,16 +25,17 @@ import {
   inferCategoryFromFilename,
   parseFilenameToProductMeta,
 } from '../../services/videoFeedService';
-import {
-  findCanonicalProductSpec,
-  validateProductPrice,
-} from '../../data/productCatalog';
+import { findCanonicalProductSpec } from '../../data/productCatalog';
+import { persistReelGlobally } from '../../services/reelsPersistenceService';
 import { ReelCategory, StoreName } from '../../types/commerce';
 import {
   buildStoreSearchUrl,
   canonicalizeProductTitle,
   formatCompactCount,
   formatUSD,
+  generateStoreOffersForPrice,
+  getRetailersForCategory,
+  validateRealisticPrice,
 } from '../../utils/pricing';
 import {
   extractYouTubeVideoId,
@@ -65,12 +66,14 @@ interface AutoDetectedPreview {
   createdAt: string;
 }
 
-function resolvePrimaryStore(category: ReelCategory, fallback?: StoreName): StoreName {
-  if (fallback) return fallback;
-  if (category === 'Beauty') return 'Sephora';
-  if (category === 'Fashion') return 'Nike';
-  if (category === 'Tech') return 'Best Buy';
-  return 'Amazon';
+function resolvePrimaryStore(
+  category: ReelCategory,
+  productName: string,
+  fallback?: StoreName
+): StoreName {
+  const allowed = getRetailersForCategory(category, productName);
+  if (fallback && allowed.includes(fallback)) return fallback;
+  return allowed[0] || 'Amazon';
 }
 
 export const CreatorStudioView: React.FC = () => {
@@ -108,26 +111,68 @@ export const CreatorStudioView: React.FC = () => {
 
   const detectedYtId = extractYouTubeVideoId(urlInput);
 
-  const finalizeAndPublish = (detected: AutoDetectedPreview) => {
-    setConfirmedPreview(detected);
-    setScanStageText('Ürün eşleştirildi! Canlı Reels akışına ekleniyor...');
+  const finalizeAndPublish = async (detected: AutoDetectedPreview) => {
+    const validatedPrice = validateRealisticPrice(
+      detected.productName,
+      detected.category,
+      detected.price
+    );
+    const cleanPrimaryStore = resolvePrimaryStore(
+      detected.category,
+      detected.productName,
+      detected.store
+    );
+    const finalPreview: AutoDetectedPreview = {
+      ...detected,
+      price: validatedPrice,
+      store: cleanPrimaryStore,
+    };
+
+    setConfirmedPreview(finalPreview);
+    setScanStageText('Ürün eşleştirildi! Kalıcı olarak yayınlanıyor...');
+
+    // Persist globally to Cloudflare Pages KV (/api/reels) for YouTube Shorts
+    if (finalPreview.youtubeId) {
+      const storeOffers = generateStoreOffersForPrice(
+        finalPreview.productName,
+        finalPreview.price,
+        `kv-${finalPreview.youtubeId}`,
+        finalPreview.category,
+        finalPreview.store
+      );
+      await persistReelGlobally({
+        youtube_id: finalPreview.youtubeId,
+        product_name: finalPreview.productName,
+        brand: finalPreview.productName.split(/\s+/)[0] || 'Comflu',
+        category: finalPreview.category,
+        creator_name: finalPreview.channelName,
+        description: `${finalPreview.productName} için doğrulanmış ABD mağazaları USD fiyat karşılaştırması.`,
+        price_usd: finalPreview.price,
+        stores: storeOffers.map((offer) => ({
+          name: offer.store,
+          price_usd: offer.price,
+          url: offer.url,
+          in_stock: offer.inStock,
+        })),
+      });
+    }
 
     const created = publishCreatorVideo({
-      youtubeId: detected.youtubeId,
-      videoUrl: detected.videoUrl,
-      posterUrl: detected.posterUrl,
-      title: detected.productName,
-      channelName: detected.channelName,
-      category: detected.category,
-      productName: detected.productName,
+      youtubeId: finalPreview.youtubeId,
+      videoUrl: finalPreview.videoUrl,
+      posterUrl: finalPreview.posterUrl,
+      title: finalPreview.productName,
+      channelName: finalPreview.channelName,
+      category: finalPreview.category,
+      productName: finalPreview.productName,
       matchType: 'Exact Match',
-      store: detected.store,
-      price: detected.price,
-      storeUrl: buildStoreSearchUrl(detected.store, detected.productName),
+      store: finalPreview.store,
+      price: finalPreview.price,
+      storeUrl: buildStoreSearchUrl(finalPreview.store, finalPreview.productName),
       isAffiliateSponsored: false,
     });
 
-    // Sleek 1-second animated AI confirmation, then jump straight into the live Reels feed playing it
+    // Sleek animated confirmation, then jump straight into the live Reels feed playing it
     if (launchTimerRef.current) window.clearTimeout(launchTimerRef.current);
     launchTimerRef.current = window.setTimeout(() => {
       setIsAnalyzing(false);
@@ -137,7 +182,7 @@ export const CreatorStudioView: React.FC = () => {
       setOptionalCategory('auto');
       setShowOptionalEdit(false);
       openVideoInFeed(created.id);
-    }, 1050);
+    }, 950);
   };
 
   const handleOneClickYouTubePublish = async (e: React.FormEvent) => {
@@ -156,7 +201,7 @@ export const CreatorStudioView: React.FC = () => {
     setScanStageText('Video bilgileri ve ürün modeli otomatik algılanıyor...');
 
     try {
-      const meta = await fetchYouTubeOEmbedMeta(ytId, 2600);
+      const meta = await fetchYouTubeOEmbedMeta(ytId, 2800);
       const rawTitle = meta?.title || '';
       const rawChannel = meta?.authorName || 'Comflu İçerik Üreticisi';
       const spec = findCanonicalProductSpec(`${rawTitle} ${rawChannel}`);
@@ -173,14 +218,18 @@ export const CreatorStudioView: React.FC = () => {
           : spec?.category || inferCategoryFromFilename(`${rawTitle} ${detectedName}`);
 
       const basePrice = spec?.typicalUSD ?? getDefaultPriceForCategory(resolvedCategory, 0);
-      const validatedPrice = validateProductPrice(
-        spec?.key || detectedName,
-        basePrice,
-        resolvedCategory
+      const validatedPrice = validateRealisticPrice(
+        spec?.canonicalName || detectedName,
+        resolvedCategory,
+        basePrice
       );
-      const primaryStore = resolvePrimaryStore(resolvedCategory, spec?.primaryStore);
+      const primaryStore = resolvePrimaryStore(
+        resolvedCategory,
+        detectedName,
+        spec?.primaryStore
+      );
 
-      finalizeAndPublish({
+      await finalizeAndPublish({
         youtubeId: ytId,
         posterUrl: meta?.thumbnailUrl || getYouTubeThumbnailUrl(ytId),
         productName: detectedName,
@@ -196,19 +245,19 @@ export const CreatorStudioView: React.FC = () => {
       const fallbackName = optionalName.trim()
         ? canonicalizeProductTitle(optionalName.trim())
         : 'Öne Çıkan Teknoloji Ürünü';
-      const validatedPrice = validateProductPrice(
+      const validatedPrice = validateRealisticPrice(
         fallbackName,
-        getDefaultPriceForCategory(fallbackCat, 0),
-        fallbackCat
+        fallbackCat,
+        getDefaultPriceForCategory(fallbackCat, 0)
       );
 
-      finalizeAndPublish({
+      await finalizeAndPublish({
         youtubeId: ytId,
         posterUrl: getYouTubeThumbnailUrl(ytId),
         productName: fallbackName,
         channelName: 'Comflu İçerik Üreticisi',
         category: fallbackCat,
-        store: resolvePrimaryStore(fallbackCat),
+        store: resolvePrimaryStore(fallbackCat, fallbackName),
         price: validatedPrice,
         createdAt: new Date().toISOString(),
       });
@@ -239,15 +288,15 @@ export const CreatorStudioView: React.FC = () => {
       : spec?.canonicalName || canonicalizeProductTitle(parsed.productName);
     const resolvedCategory: ReelCategory =
       optionalCategory !== 'auto' ? optionalCategory : spec?.category || parsed.category;
-    const validatedPrice = validateProductPrice(
-      spec?.key || detectedName,
-      spec?.typicalUSD ?? getDefaultPriceForCategory(resolvedCategory, 0),
-      resolvedCategory
+    const validatedPrice = validateRealisticPrice(
+      spec?.canonicalName || detectedName,
+      resolvedCategory,
+      spec?.typicalUSD ?? getDefaultPriceForCategory(resolvedCategory, 0)
     );
-    const primaryStore = resolvePrimaryStore(resolvedCategory, spec?.primaryStore);
+    const primaryStore = resolvePrimaryStore(resolvedCategory, detectedName, spec?.primaryStore);
 
     window.setTimeout(() => {
-      finalizeAndPublish({
+      void finalizeAndPublish({
         videoUrl: objectUrl,
         posterUrl: getDefaultPosterForCategory(resolvedCategory),
         productName: detectedName,
@@ -425,7 +474,7 @@ export const CreatorStudioView: React.FC = () => {
                   className="btn-sheen flex h-13 w-full touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#0B1226] px-5 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(11,18,38,0.22)] transition-all duration-200 ease-comflu hover:bg-[#2563EB] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#2563EB] dark:shadow-[0_10px_28px_rgba(37,99,235,0.35)] dark:hover:bg-[#3B82F6]"
                 >
                   <Sparkles className="h-4 w-4" />
-                  <span>Otomatik Algıla &amp; Akışta Yayınla</span>
+                  <span>Otomatik Algıla &amp; Kalıcı Yayınla</span>
                 </button>
 
                 {/* Optional Collapsed Adjustment Toggle (never required, never blocks 1-click publish) */}

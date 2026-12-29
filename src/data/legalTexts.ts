@@ -18,7 +18,7 @@ export const PRIVACY_POLICY_DOC: LegalDocument = {
   id: 'privacy',
   title: 'Gizlilik Politikası',
   lastUpdated: 'Son Güncelleme: 28 Aralık 2026',
-  contactEmail: 'sargiismail6@gmail.com',
+  contactEmail: 'contact.comflu@gmail.com',
   intro:
     'Comflu (comflu.app), gördüğün ürünleri anında tanıyan ve ABD mağazaları arasında şeffaf USD fiyat karşılaştırması sunan bağımsız bir keşif uygulamasıdır. Comflu şu anda erken önizleme (Early Preview) aşamasındadır ve kişisel hesap verisi toplamaz.',
   sections: [
@@ -53,7 +53,7 @@ export const PRIVACY_POLICY_DOC: LegalDocument = {
     {
       heading: '5. İletişim & Güncellemeler',
       body: [
-        'Gizlilik politikamızla ilgili tüm sorularınız için sargiismail6@gmail.com adresinden bize ulaşabilirsiniz.',
+        'Gizlilik politikamızla ilgili tüm sorularınız için contact.comflu@gmail.com adresinden bize ulaşabilirsiniz.',
       ],
     },
   ],
@@ -63,7 +63,7 @@ export const TERMS_OF_USE_DOC: LegalDocument = {
   id: 'terms',
   title: 'Kullanım Koşulları',
   lastUpdated: 'Son Güncelleme: 28 Aralık 2026',
-  contactEmail: 'sargiismail6@gmail.com',
+  contactEmail: 'contact.comflu@gmail.com',
   intro:
     'Comflu (comflu.app) hizmetini kullanarak aşağıdaki temel kullanım koşullarını kabul etmiş sayılırsınız.',
   sections: [
@@ -91,7 +91,7 @@ export const TERMS_OF_USE_DOC: LegalDocument = {
       heading: '4. Sorumluluk Sınırı',
       body: [
         'Comflu "olduğu gibi" sunulur. Üçüncü taraf mağazalarda gerçekleşen işlemlerden veya anlık fiyat değişikliklerinden Comflu sorumlu tutulamaz.',
-        'Sorularınız için sargiismail6@gmail.com adresine yazabilirsiniz.',
+        'Sorularınız için contact.comflu@gmail.com adresine yazabilirsiniz.',
       ],
     },
   ],

@@ -32,6 +32,7 @@ import {
   saveCreatorPublishedVideos,
   syncDiscoveryFeed,
 } from '../services/videoFeedService';
+import { removeLocalPersistedReelByYoutubeId } from '../services/reelsPersistenceService';
 import {
   canonicalizeProductTitle,
   enforceRealisticUSDPrice,
@@ -497,14 +498,26 @@ function reducer(state: ComfluState, action: Action): ComfluState {
     case 'ADD_CREATOR_VIDEOS': {
       const newCreators = action.entries.map((e) => e.creatorVideo);
       const newPosts = action.entries.map((e) => e.post);
+      const incomingYtIds = new Set(
+        newPosts.map((p) => p.youtubeId).filter((id): id is string => Boolean(id))
+      );
+      const filteredExistingCreators = state.creatorVideos.filter(
+        (cv) => !cv.youtubeId || !incomingYtIds.has(cv.youtubeId)
+      );
+      const filteredExistingVideos = state.videos.filter(
+        (v) => !v.youtubeId || !incomingYtIds.has(v.youtubeId)
+      );
       return {
         ...state,
-        creatorVideos: [...newCreators, ...state.creatorVideos],
-        videos: [...newPosts, ...state.videos],
+        creatorVideos: [...newCreators, ...filteredExistingCreators],
+        videos: [...newPosts, ...filteredExistingVideos],
       };
     }
     case 'DELETE_CREATOR_VIDEO': {
       const removed = state.creatorVideos.find((v) => v.id === action.id);
+      if (removed?.youtubeId) {
+        removeLocalPersistedReelByYoutubeId(removed.youtubeId);
+      }
       if (removed?.videoUrl?.startsWith('blob:')) {
         try {
           URL.revokeObjectURL(removed.videoUrl);

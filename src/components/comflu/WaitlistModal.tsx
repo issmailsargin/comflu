@@ -4,7 +4,8 @@ import { ArrowRight, Loader2, Mail, RotateCcw, X } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import { ComfluLogo } from './ComfluLogo';
 
-export const WAITLIST_EMAIL = "sargiismail6@gmail.com";
+export const WAITLIST_EMAIL = 'contact.comflu@gmail.com';
+const WEB3FORMS_ACCESS_KEY = 'f35f51de-3201-4f7d-a089-e54bb0eeaa8a';
 
 const WAITLIST_STORAGE_KEY = 'comflu_waitlist_signups_v1';
 
@@ -49,35 +50,36 @@ export const WaitlistModal: React.FC = () => {
     setIsSubmitting(true);
     setError(null);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+
     try {
-      const response = await fetch(`https://formsubmit.co/ajax/${WAITLIST_EMAIL}`, {
+      const response = await fetch('https://api.web3forms.com/submit', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
+        signal: controller.signal,
         body: JSON.stringify({
+          access_key: WEB3FORMS_ACCESS_KEY,
+          subject: 'Yeni Comflu Erken Erişim Kaydı!',
+          from_name: 'Comflu Waitlist',
           email: emailTrimmed,
           profil: role,
-          kaynak: 'comflu.app Erken Erişim',
-          _subject: 'Yeni Comflu Erken Erişim Kaydı!',
-          _template: 'table',
-          _captcha: 'false',
+          kaynak: 'comflu.app',
         }),
       });
 
-      let parsed: Record<string, unknown> | null = null;
+      let data: { success?: boolean; message?: string } | null = null;
       try {
-        parsed = await response.json();
+        data = (await response.json()) as { success?: boolean; message?: string };
       } catch {
-        parsed = null;
+        data = null;
       }
 
-      const explicitlyFailed =
-        parsed && (parsed.success === false || parsed.success === 'false');
-
-      if (!response.ok || explicitlyFailed) {
-        throw new Error('FormSubmit delivery failed');
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.message || 'Web3Forms gönderimi başarısız oldu.');
       }
 
       // Persist confirmed submission locally as a record
@@ -87,11 +89,11 @@ export const WaitlistModal: React.FC = () => {
         const record = {
           email: emailTrimmed,
           profil: role,
-          kaynak: 'comflu.app Erken Erişim',
+          kaynak: 'comflu.app',
           createdAt: new Date().toISOString(),
         };
         const nextList = Array.isArray(prevList)
-          ? [record, ...prevList.filter((item: any) => item?.email !== emailTrimmed)]
+          ? [record, ...prevList.filter((item: { email?: string }) => item?.email !== emailTrimmed)]
           : [record];
         localStorage.setItem(WAITLIST_STORAGE_KEY, JSON.stringify(nextList));
       } catch {
@@ -105,11 +107,15 @@ export const WaitlistModal: React.FC = () => {
         'Davetin hazır olduğunda e-posta adresine haber vereceğiz.',
         'emerald'
       );
-    } catch {
+    } catch (err) {
+      const isTimeout = err instanceof DOMException && err.name === 'AbortError';
       setError(
-        'Gönderim sırasında bağlantı sorunu oluştu. Lütfen internet bağlantını kontrol edip tekrar dene.'
+        isTimeout
+          ? 'İstek zaman aşımına uğradı. Lütfen bağlantını kontrol edip tekrar dene.'
+          : 'Gönderim sırasında bağlantı sorunu oluştu. Lütfen internet bağlantını kontrol edip tekrar dene.'
       );
     } finally {
+      window.clearTimeout(timeoutId);
       setIsSubmitting(false);
     }
   };

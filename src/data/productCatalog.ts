@@ -155,6 +155,48 @@ export const CANONICAL_PRODUCT_SPECS: CanonicalProductSpec[] = [
     captionTR: 'Sürükleyici uzamsal ses modu ve uzun uçuşlarda üstün konfor testi',
   },
   {
+    key: 'samsung-z-fold-6',
+    canonicalName: 'Samsung Galaxy Z Fold 6',
+    brand: 'Samsung',
+    category: 'Tech',
+    pattern: /galaxy\s*z\s*fold\s*6|z\s*fold\s*6/i,
+    minUSD: 1599,
+    maxUSD: 1899,
+    typicalUSD: 1699,
+    similarUSD: 1199,
+    primaryStore: 'Best Buy',
+    searchQuery: 'Samsung Galaxy Z Fold 6 unboxing review shorts',
+    captionTR: '7.6 inç katlanabilir AMOLED ekran, ultra ince menteşe ve çoklu görev performansı',
+  },
+  {
+    key: 'samsung-z-fold-7',
+    canonicalName: 'Samsung Galaxy Z Fold 7',
+    brand: 'Samsung',
+    category: 'Tech',
+    pattern: /galaxy\s*z\s*fold\s*7|z\s*fold\s*7/i,
+    minUSD: 1699,
+    maxUSD: 1899,
+    typicalUSD: 1799,
+    similarUSD: 1299,
+    primaryStore: 'Best Buy',
+    searchQuery: 'Samsung Galaxy Z Fold 7 unboxing review shorts',
+    captionTR: 'Yeni nesil katlanabilir amiral gemisi tasarım, gelişmiş kamera ve Snapdragon gücü',
+  },
+  {
+    key: 'samsung-s25-ultra',
+    canonicalName: 'Samsung Galaxy S25 Ultra',
+    brand: 'Samsung',
+    category: 'Tech',
+    pattern: /galaxy\s*s25\s*ultra|samsung\s*s25\s*ultra/i,
+    minUSD: 1099,
+    maxUSD: 1299,
+    typicalUSD: 1199,
+    similarUSD: 899,
+    primaryStore: 'Best Buy',
+    searchQuery: 'Samsung Galaxy S25 Ultra unboxing review shorts',
+    captionTR: 'Titanyum kasa, 200MP kamera sistemi, S Pen ve yeni nesil yapay zeka özellikleri',
+  },
+  {
     key: 'samsung-s24-ultra',
     canonicalName: 'Samsung Galaxy S24 Ultra',
     brand: 'Samsung',
@@ -167,6 +209,48 @@ export const CANONICAL_PRODUCT_SPECS: CanonicalProductSpec[] = [
     primaryStore: 'Best Buy',
     searchQuery: 'Samsung Galaxy S24 Ultra review camera zoom shorts',
     captionTR: '200MP kamera, yansıma önleyici ekran ve dahili S Pen deneyimi',
+  },
+  {
+    key: 'samsung-z-flip-6',
+    canonicalName: 'Samsung Galaxy Z Flip 6',
+    brand: 'Samsung',
+    category: 'Tech',
+    pattern: /galaxy\s*z\s*flip\s*6|z\s*flip\s*6/i,
+    minUSD: 899,
+    maxUSD: 1099,
+    typicalUSD: 999,
+    similarUSD: 699,
+    primaryStore: 'Best Buy',
+    searchQuery: 'Samsung Galaxy Z Flip 6 unboxing review shorts',
+    captionTR: 'Cep boyu katlanabilir kapaklı tasarım, 50MP kamera ve akıllı dış ekran',
+  },
+  {
+    key: 'apple-ipad-pro-m4',
+    canonicalName: 'Apple iPad Pro M4',
+    brand: 'Apple',
+    category: 'Tech',
+    pattern: /ipad\s*pro\s*(?:m4|11|13)?/i,
+    minUSD: 899,
+    maxUSD: 1499,
+    typicalUSD: 999,
+    similarUSD: 599,
+    primaryStore: 'Apple Store',
+    searchQuery: 'iPad Pro M4 unboxing review shorts',
+    captionTR: 'Ultra ince gövde, Tandem OLED ekran ve M4 çip ile masaüstü düzeyinde hız',
+  },
+  {
+    key: 'galaxy-buds-3-pro',
+    canonicalName: 'Samsung Galaxy Buds 3 Pro',
+    brand: 'Samsung',
+    category: 'Tech',
+    pattern: /galaxy\s*buds\s*3\s*pro/i,
+    minUSD: 189,
+    maxUSD: 249,
+    typicalUSD: 229,
+    similarUSD: 149,
+    primaryStore: 'Best Buy',
+    searchQuery: 'Samsung Galaxy Buds 3 Pro unboxing review shorts',
+    captionTR: 'Blade Lights tasarımı, 24-bit Hi-Fi ses ve uyarlanabilir aktif gürültü engelleme',
   },
   {
     key: 'google-pixel-9-pro',
@@ -798,10 +882,10 @@ export const CANONICAL_PRODUCT_SPECS: CanonicalProductSpec[] = [
     brand: 'Dyson',
     category: 'Beauty',
     pattern: /dyson\s*supersonic/i,
-    minUSD: 379,
-    maxUSD: 429,
-    typicalUSD: 399,
-    similarUSD: 199,
+    minUSD: 429,
+    maxUSD: 599,
+    typicalUSD: 429,
+    similarUSD: 249,
     primaryStore: 'Sephora',
     searchQuery: 'Dyson Supersonic hair dryer review shorts',
     captionTR: 'Akıllı ısı kontrolü, elektriklenmeyi azaltan başlık ve ultra hızlı kurutma',
@@ -1522,25 +1606,31 @@ export function validateProductPrice(
   }
 
   // 2. Category & flagship keyword floor guards (prevents accessory/case/dupe leaks)
-  if (/headphone|kulaklık|anc|noise\s*cancel/i.test(text) && /sony|bose|sennheiser|apple|beats/i.test(text)) {
-    if (numeric < 199 || numeric > 650) return 348;
+  if (/z\s*fold|fold\s*[567]|pixel\s*(?:\d+\s*pro\s*)?fold/i.test(text)) {
+    if (numeric < 1599 || numeric > 1899) return 1699;
   }
-  if (/airpods|earbuds|galaxy\s*buds/i.test(text) && (numeric < 99 || numeric > 349)) {
+  if (/headphone|kulaklık|anc|noise\s*cancel/i.test(text) && /sony|bose|sennheiser|apple|beats/i.test(text)) {
+    if (numeric < 328 || numeric > 549) return 348;
+  }
+  if (/airpods\s*pro|earbuds|galaxy\s*buds/i.test(text) && (numeric < 189 || numeric > 249)) {
     return 199;
   }
-  if (/dyson/i.test(text) && (numeric < 299 || numeric > 999)) {
-    return 549;
+  if (/dyson\s*(?:airwrap|supersonic)/i.test(text) && (numeric < 429 || numeric > 599)) {
+    return /supersonic/i.test(text) ? 429 : 549;
   }
-  if (/breville|espresso/i.test(text) && (numeric < 349 || numeric > 1600)) {
+  if (/dyson\s*v\d+|breville|espresso/i.test(text) && (numeric < 549 || numeric > 749)) {
     return 699;
   }
-  if (/iphone|samsung\s*galaxy\s*s\d+|pixel\s*\d+/i.test(text) && numeric < 499) {
+  if (/iphone\s*1[56]\s*pro|galaxy\s*s2[45]\s*ultra|z\s*flip|pixel\s*9\s*pro/i.test(text)) {
+    if (numeric < 899 || numeric > 1299) return 1099;
+  }
+  if (/iphone|samsung\s*galaxy\s*s\d+|pixel\s*\d+/i.test(text) && numeric < 599) {
     return 799;
   }
-  if (/macbook|thinkpad|xps|laptop/i.test(text) && numeric < 799) {
-    return 1299;
+  if (/macbook|ipad\s*pro|thinkpad|xps|laptop/i.test(text) && (numeric < 799 || numeric > 1999)) {
+    return /ipad\s*pro/i.test(text) ? 999 : 1299;
   }
-  if (/nike|adidas|jordan|new\s*balance|hoka|asics|salomon|sneaker|ayakkabı/i.test(text) && numeric < 75) {
+  if (/nike|adidas|jordan|new\s*balance|hoka|asics|salomon|sneaker|ayakkabı/i.test(text) && numeric < 95) {
     return 115;
   }
   if (/stanley|owala/i.test(text) && (numeric < 25 || numeric > 75)) {
@@ -1799,10 +1889,144 @@ export const VERIFIED_CURATED_CATALOG: CuratedCatalogEntry[] = [
     trustScore: '9.7/10',
   },
   {
+    id: 'short-rhode-peptide-lip',
+    youtubeId: '3osSZilHnfo',
+    productKey: 'rhode-peptide-lip',
+    channelName: 'Cristina Costache Beauty',
+    trustScore: '9.6/10',
+  },
+  {
+    id: 'short-birkenstock-boston',
+    youtubeId: 'Dnkq5rs9xPY',
+    productKey: 'birkenstock-boston-clog',
+    channelName: 'Shoot Your Shot TV',
+    trustScore: '9.7/10',
+  },
+  {
     id: 'short-ember-mug-2',
     youtubeId: '8rnvFEqt75k',
     productKey: 'ember-mug-2',
     channelName: 'Elly Awesome Tech',
+    trustScore: '9.6/10',
+  },
+
+  // Wave 9
+  {
+    id: 'short-galaxy-z-fold-6',
+    youtubeId: 'RXjjHatl0Hw',
+    productKey: 'samsung-z-fold-6',
+    channelName: 'SuperSaf',
+    trustScore: '9.8/10',
+  },
+  {
+    id: 'short-charlotte-tilbury-filter',
+    youtubeId: 'Z07Gy_jWTzI',
+    productKey: 'charlotte-tilbury-flawless',
+    channelName: 'Kamakshi Bhatnagar',
+    trustScore: '9.6/10',
+  },
+  {
+    id: 'short-salomon-xt6',
+    youtubeId: 'AgT03J5fD80',
+    productKey: 'salomon-xt-6',
+    channelName: 'Lucresia',
+    trustScore: '9.7/10',
+  },
+  {
+    id: 'short-fellow-stagg-ekg',
+    youtubeId: 'dJa7r2EDOco',
+    productKey: 'fellow-stagg-ekg',
+    channelName: 'Ronaldo Pereira',
+    trustScore: '9.7/10',
+  },
+
+  // Wave 10
+  {
+    id: 'short-ipad-pro-m4',
+    youtubeId: '9YUqle71UnI',
+    productKey: 'apple-ipad-pro-m4',
+    channelName: 'SuperSaf',
+    trustScore: '9.8/10',
+  },
+  {
+    id: 'short-fenty-gloss-bomb',
+    youtubeId: 'Cc6fJH0qi2Q',
+    productKey: 'fenty-gloss-bomb',
+    channelName: 'Rhony Claire',
+    trustScore: '9.6/10',
+  },
+  {
+    id: 'short-ugg-tasman',
+    youtubeId: 'bOiSiAsrgL0',
+    productKey: 'ugg-tasman-slipper',
+    channelName: 'Ghoxst',
+    trustScore: '9.6/10',
+  },
+  {
+    id: 'short-nespresso-vertuo',
+    youtubeId: 'DJs8zw9FyqA',
+    productKey: 'nespresso-vertuo-pop',
+    channelName: 'A2B Productions',
+    trustScore: '9.6/10',
+  },
+
+  // Wave 11
+  {
+    id: 'short-apple-watch-ultra-2',
+    youtubeId: 'AFr7vvQfvO8',
+    productKey: 'apple-watch-ultra-2',
+    channelName: 'SuperSaf',
+    trustScore: '9.8/10',
+  },
+  {
+    id: 'short-cosrx-snail-mucin',
+    youtubeId: '52YbeEf8abc',
+    productKey: 'cosrx-snail-mucin',
+    channelName: 'DrSinaSkin',
+    trustScore: '9.7/10',
+  },
+  {
+    id: 'short-philips-hue-play',
+    youtubeId: 'Vccw8k05yjQ',
+    productKey: 'philips-hue-play-bar',
+    channelName: 'Philips Hue',
+    trustScore: '9.7/10',
+  },
+  {
+    id: 'short-roborock-qrevo',
+    youtubeId: '8QuRyBAfiRw',
+    productKey: 'roborock-qrevo-s',
+    channelName: 'CNET',
+    trustScore: '9.8/10',
+  },
+
+  // Wave 12
+  {
+    id: 'short-steam-deck-oled',
+    youtubeId: 'OHlnK9vLQ8Y',
+    productKey: 'steam-deck-oled',
+    channelName: 'CNET',
+    trustScore: '9.8/10',
+  },
+  {
+    id: 'short-dyson-supersonic',
+    youtubeId: 'C2LlwHPtR_k',
+    productKey: 'dyson-supersonic',
+    channelName: 'The Official Maureen',
+    trustScore: '9.7/10',
+  },
+  {
+    id: 'short-gopro-hero-13',
+    youtubeId: 'dqcXYaoPtwg',
+    productKey: 'gopro-hero-13-black',
+    channelName: 'TechnoDeli',
+    trustScore: '9.7/10',
+  },
+  {
+    id: 'short-instax-mini-evo',
+    youtubeId: '9O6ChV23A4Y',
+    productKey: 'instax-mini-evo',
+    channelName: 'Jonathan Gazze',
     trustScore: '9.6/10',
   },
 ];

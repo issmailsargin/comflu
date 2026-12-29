@@ -334,6 +334,55 @@ export function canonicalizeProductTitle(rawTitle: string): string {
 }
 
 /**
+ * Strict US Retail USD Pricing Guard across catalog, AI scans, and newly ingested Reels.
+ * Prevents broken accessory/dupe prices (e.g. $160 for a Galaxy Z Fold 6 or $50 for Dyson Airwrap)
+ * and guarantees real-world US market price bands.
+ */
+export function validateRealisticPrice(
+  productName: string,
+  category: ReelCategory = 'Tech',
+  rawPrice?: number
+): number {
+  const name = String(productName || '').trim();
+  const parsed = typeof rawPrice === 'number' && Number.isFinite(rawPrice) ? rawPrice : 0;
+
+  // Hard category/model floor & ceiling rules requested for US retail accuracy
+  if (/z\s*fold|fold\s*[567]|pixel\s*(?:\d+\s*pro\s*)?fold/i.test(name)) {
+    return parsed >= 1599 && parsed <= 1899 ? Math.round(parsed) : 1699;
+  }
+  if (/iphone\s*1[56]\s*pro|galaxy\s*s2[45]\s*ultra|z\s*flip|pixel\s*9\s*pro/i.test(name)) {
+    return parsed >= 899 && parsed <= 1299 ? Math.round(parsed) : 1099;
+  }
+  if (/macbook|ipad\s*pro/i.test(name)) {
+    return parsed >= 799 && parsed <= 1999 ? Math.round(parsed) : /ipad\s*pro/i.test(name) ? 999 : 1599;
+  }
+  if (/wh[\s-]*1000xm5|airpods\s*max|bose\s*(?:quiet\s*comfort|qc)\s*ultra/i.test(name)) {
+    return parsed >= 328 && parsed <= 549 ? Math.round(parsed) : /airpods\s*max/i.test(name) ? 499 : 348;
+  }
+  if (/airpods\s*pro\s*2|galaxy\s*buds\s*3\s*pro/i.test(name)) {
+    return parsed >= 189 && parsed <= 249 ? Math.round(parsed) : 199;
+  }
+  if (/dyson\s*(?:airwrap|supersonic)/i.test(name)) {
+    return parsed >= 429 && parsed <= 599
+      ? Math.round(parsed)
+      : /supersonic/i.test(name)
+      ? 429
+      : 549;
+  }
+  if (/breville|dyson\s*v15/i.test(name)) {
+    return parsed >= 549 && parsed <= 749 ? Math.round(parsed) : 699;
+  }
+  if (/air\s*force\s*1|samba|new\s*balance\s*(?:9060|550)|dunk\s*low/i.test(name)) {
+    return parsed >= 100 && parsed <= 160 ? Math.round(parsed) : 115;
+  }
+  if (/rare\s*beauty|laneige|rhode|sol\s*de\s*janeiro|summer\s*fridays|fenty\s*gloss|cosrx|charlotte\s*tilbury/i.test(name)) {
+    return parsed >= 18 && parsed <= 55 ? Math.round(parsed) : 24;
+  }
+
+  return validateProductPrice(name, parsed, category);
+}
+
+/**
  * Enforces real-world US retail market pricing in USD.
  * Prevents broken accessory/dupe prices (e.g. $50 Dyson Airwrap or $169 Sony WH-1000XM5)
  * and converts any stray cached TRY values back to realistic USD.
@@ -343,7 +392,7 @@ export function enforceRealisticUSDPrice(
   rawPrice: number,
   category: ReelCategory = 'Tech'
 ): number {
-  return validateProductPrice(productName, rawPrice, category);
+  return validateRealisticPrice(productName, category, rawPrice);
 }
 
 export function formatTime(seconds: number): string {
@@ -401,6 +450,10 @@ export function buildStoreSearchUrl(store: StoreName, productName: string): stri
       return `https://www.bestbuy.com/site/searchpage.jsp?st=${q}`;
     case 'Sephora':
       return `https://www.sephora.com/search?keyword=${q}`;
+    case 'Ulta':
+      return `https://www.ulta.com/search?search=${q}`;
+    case 'Nordstrom':
+      return `https://www.nordstrom.com/sr?keyword=${q}`;
     case 'Nike':
       return `https://www.nike.com/w?q=${q}`;
     case 'eBay':
@@ -430,17 +483,52 @@ export function buildComparisonUrls(productName: string): {
   };
 }
 
-export function getRetailersForCategory(category: ReelCategory): StoreName[] {
+export function getRetailersForCategory(
+  category: ReelCategory,
+  productName = ''
+): StoreName[] {
+  const lower = productName.toLowerCase();
   switch (category) {
     case 'Beauty':
-      return ['Amazon', 'Sephora', 'Walmart', 'Target'];
+      return ['Sephora', 'Ulta', 'Amazon', 'Target'];
     case 'Fashion':
-      return ['Nike', 'Amazon', 'Walmart', 'Target'];
+      return /\bnike\b|jordan|pegasus|air\s*force|dunk/.test(lower)
+        ? ['Nike', 'Nordstrom', 'Amazon', 'Walmart']
+        : ['Nordstrom', 'Amazon', 'Walmart', 'Target'];
     case 'Gadgets':
+      return ['Amazon', 'Best Buy', 'Target', 'Walmart'];
     case 'Tech':
     default:
-      return ['Amazon', 'Best Buy', 'Walmart', 'Target'];
+      return /\b(apple|iphone|ipad|macbook|airpods|apple\s*watch)\b/.test(lower)
+        ? ['Apple Store', 'Best Buy', 'Amazon', 'Target']
+        : ['Best Buy', 'Amazon', 'Walmart', 'Target'];
   }
+}
+
+function isStoreCompatibleWithCategory(
+  store: StoreName,
+  category: ReelCategory,
+  productName: string
+): boolean {
+  const lower = productName.toLowerCase();
+  if (category === 'Tech' && (store === 'Sephora' || store === 'Ulta' || store === 'Nike' || store === 'Nordstrom')) {
+    return false;
+  }
+  if (category === 'Beauty' && (store === 'Best Buy' || store === 'Apple Store' || store === 'Nike' || store === 'DJI Store')) {
+    return false;
+  }
+  if (category === 'Fashion') {
+    if (store === 'Best Buy' || store === 'Sephora' || store === 'Ulta' || store === 'Apple Store') {
+      return false;
+    }
+    if (store === 'Nike' && !/\bnike\b|jordan|pegasus|air\s*force|dunk/.test(lower)) {
+      return false;
+    }
+  }
+  if (category === 'Gadgets' && (store === 'Sephora' || store === 'Ulta' || store === 'Nike')) {
+    return false;
+  }
+  return true;
 }
 
 export function generateStoreOffersForPrice(
@@ -454,15 +542,14 @@ export function generateStoreOffersForPrice(
   isAffiliateSponsored = false
 ): StoreOffer[] {
   const cleanName = canonicalizeProductTitle(productName);
-  const safeBase = enforceRealisticUSDPrice(cleanName, basePriceUSD, category);
-  const defaultStores = getRetailersForCategory(category);
-  const allFallback: StoreName[] = ['Amazon', 'Best Buy', 'Walmart', 'Target'];
-  const merged = primaryStore
-    ? [
-        primaryStore,
-        ...defaultStores.filter((s) => s !== primaryStore),
-        ...allFallback.filter((s) => s !== primaryStore && !defaultStores.includes(s)),
-      ]
+  const safeBase = validateRealisticPrice(cleanName, category, basePriceUSD);
+  const defaultStores = getRetailersForCategory(category, cleanName);
+  const safePrimary =
+    primaryStore && isStoreCompatibleWithCategory(primaryStore, category, cleanName)
+      ? primaryStore
+      : undefined;
+  const merged = safePrimary
+    ? [safePrimary, ...defaultStores.filter((s) => s !== safePrimary)]
     : defaultStores;
   const stores: StoreName[] = merged.slice(0, 4);
 
