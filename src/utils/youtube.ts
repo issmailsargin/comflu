@@ -80,29 +80,36 @@ export interface YouTubeOEmbedMeta {
 
 export async function fetchYouTubeOEmbedMeta(
   videoId: string,
-  timeoutMs = 1800
+  timeoutMs = 2400
 ): Promise<YouTubeOEmbedMeta | null> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-    const resp = await fetch(
-      `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`,
-      { signal: controller.signal }
-    );
-    if (!resp.ok) return null;
-    const json = await resp.json();
-    const title = String(json?.title || '').trim();
-    const authorName = String(json?.author_name || '').trim();
-    if (!title) return null;
-    return {
-      title,
-      authorName: authorName || 'Creator Spotlight',
-      thumbnailUrl: typeof json?.thumbnail_url === 'string' ? json.thumbnail_url : undefined,
-    };
-  } catch {
-    return null;
-  } finally {
-    window.clearTimeout(timer);
+  const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+  const endpoints = [
+    `https://noembed.com/embed?url=${encodeURIComponent(watchUrl)}`,
+    `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`,
+  ];
+
+  for (const endpoint of endpoints) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(endpoint, { signal: controller.signal });
+      if (!resp.ok) continue;
+      const json = await resp.json();
+      if (json?.error) continue;
+      const title = String(json?.title || '').trim();
+      const authorName = String(json?.author_name || '').trim();
+      if (!title) continue;
+      return {
+        title,
+        authorName: authorName || 'Comflu İçerik Üreticisi',
+        thumbnailUrl: typeof json?.thumbnail_url === 'string' ? json.thumbnail_url : undefined,
+      };
+    } catch {
+      // Try next endpoint
+    } finally {
+      window.clearTimeout(timer);
+    }
   }
+
+  return null;
 }

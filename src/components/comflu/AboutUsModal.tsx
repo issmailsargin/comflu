@@ -235,7 +235,7 @@ export const AboutUsModal: React.FC<AboutUsModalProps> = ({ onOpenDocument }) =>
 
           {onOpenDocument && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.08] pt-3 text-xs text-[#52525B] dark:border-white/[0.08] dark:text-[#9CA3AF]">
-              <span>Comflu · comflu.app · contact.comflu@gmail.com</span>
+              <span>Comflu · comflu.app · sargiismail6@gmail.com</span>
               <div className="flex items-center gap-3 font-semibold text-[#0B0B0F]/80 dark:text-white/80">
                 <button
                   type="button"

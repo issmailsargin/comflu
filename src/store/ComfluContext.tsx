@@ -120,6 +120,7 @@ interface ComfluState {
   theme: ThemeMode;
   welcomeOpen: boolean;
   howToUseOpen: boolean;
+  howToUseTab: 'howto' | 'about';
   profileOpen: boolean;
   userProfile: ComfluUserProfile;
 }
@@ -129,7 +130,7 @@ type Action =
   | { type: 'SET_REGION'; region: ProductRegion }
   | { type: 'SET_THEME'; theme: ThemeMode }
   | { type: 'SET_WELCOME_OPEN'; open: boolean }
-  | { type: 'SET_HOWTO_OPEN'; open: boolean }
+  | { type: 'SET_HOWTO_OPEN'; open: boolean; tab?: 'howto' | 'about' }
   | { type: 'SET_PROFILE_OPEN'; open: boolean }
   | { type: 'SET_USER_PROFILE'; profile: ComfluUserProfile }
   | { type: 'SET_ACTIVE_VIDEO'; videoId: string }
@@ -223,7 +224,7 @@ function loadInitialTheme(): ThemeMode {
   } catch {
     // ignore storage errors
   }
-  return 'dark';
+  return 'light';
 }
 
 function hydrateVideosWithSocialState(
@@ -283,9 +284,10 @@ function getInitialState(): ComfluState {
     toasts: [],
     region: 'GLOBAL',
     theme: loadInitialTheme(),
-    // Login removed for now; Welcome ("Nasıl Kullanılır + Gizlilik Politikası") auto-opens on EVERY launch
+    // Login removed for now; Welcome ("Nasıl Kullanılır + Biz Kimiz? + Gizlilik Politikası") auto-opens on EVERY launch
     welcomeOpen: false,
     howToUseOpen: true,
+    howToUseTab: 'howto',
     profileOpen: false,
     userProfile: { name: 'Misafir', provider: 'guest' },
   };
@@ -309,7 +311,11 @@ function reducer(state: ComfluState, action: Action): ComfluState {
     case 'SET_WELCOME_OPEN':
       return { ...state, welcomeOpen: action.open };
     case 'SET_HOWTO_OPEN':
-      return { ...state, howToUseOpen: action.open };
+      return {
+        ...state,
+        howToUseOpen: action.open,
+        howToUseTab: action.tab ?? (action.open ? state.howToUseTab : 'howto'),
+      };
     case 'SET_PROFILE_OPEN':
       return { ...state, profileOpen: action.open };
     case 'SET_USER_PROFILE':
@@ -591,7 +597,7 @@ interface ComfluContextValue {
   toggleTheme: () => void;
   setWelcomeOpen: (open: boolean) => void;
   completeWelcome: (profile?: ComfluUserProfile, triggerHowTo?: boolean) => void;
-  setHowToUseOpen: (open: boolean) => void;
+  setHowToUseOpen: (open: boolean, tab?: 'howto' | 'about') => void;
   dismissHowToUse: () => void;
   setProfileOpen: (open: boolean) => void;
   setActiveCategory: (category: CategoryFilter) => void;
@@ -1197,7 +1203,7 @@ export const ComfluProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       dispatch({ type: 'SET_WELCOME_OPEN', open: false });
       dispatch({ type: 'SET_HOWTO_OPEN', open: false });
     },
-    setHowToUseOpen: (open) => dispatch({ type: 'SET_HOWTO_OPEN', open }),
+    setHowToUseOpen: (open, tab) => dispatch({ type: 'SET_HOWTO_OPEN', open, tab }),
     dismissHowToUse: () => {
       try {
         localStorage.setItem('comflu_legal_accepted', 'true');

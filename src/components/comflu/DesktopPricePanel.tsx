@@ -15,7 +15,6 @@ import {
   formatStockStatusTR,
   formatUSD,
   getBestOffer,
-  getSellerTrustScore,
   getStockStatus,
   getTotalPrice,
   sortOffers,
@@ -82,7 +81,7 @@ export const DesktopPricePanel: React.FC = () => {
             </span>
             <span className="inline-flex items-center gap-1 text-[#059669] dark:text-[#10B981]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>%{trustScore} Güven</span>
+              <span>Doğrulanmış Mağaza</span>
             </span>
           </div>
 
@@ -118,7 +117,6 @@ export const DesktopPricePanel: React.FC = () => {
           {sortedOffers.map((offer, idx) => {
             const total = getTotalPrice(offer);
             const isBest = idx === 0 && offer.inStock;
-            const trust = getSellerTrustScore(offer);
             const stockStatus = getStockStatus(offer);
             const saved = state.bag.some(
               (b) => b.productId === currentProduct.id && b.store === offer.store
@@ -158,7 +156,7 @@ export const DesktopPricePanel: React.FC = () => {
                         {formatStockStatusTR(stockStatus)}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span>%{trust} Güven</span>
+                      <span>Doğrulandı</span>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-0.5">
                         <Truck className="h-2.5 w-2.5" />

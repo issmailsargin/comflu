@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   ExternalLink,
@@ -10,13 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { StoreOffer } from '../../types/commerce';
 import {
   canonicalizeProductTitle,
   formatDeliveryEstimateTR,
   formatStockStatusTR,
   formatUSD,
   getBestOffer,
-  getSellerTrustScore,
   getStockStatus,
   getTotalPrice,
   sortOffers,
@@ -68,12 +69,16 @@ export const ProductBottomSheet: React.FC = () => {
     state.videos[0]?.taggedProducts[0] ??
     null;
 
-  if (!state.detailsSheetOpen || !currentReel || !currentProduct) return null;
   if (typeof document === 'undefined') return null;
 
-  const cleanName = canonicalizeProductTitle(currentProduct.name);
-  const { offers: regionalOffers } = getRegionalOffersForProduct(currentProduct, 'GLOBAL');
-  const regionalHistory = getRegionalPriceHistory(currentProduct, 'GLOBAL', regionalOffers);
+  const isOpen = Boolean(state.detailsSheetOpen && currentReel && currentProduct);
+  const cleanName = currentProduct ? canonicalizeProductTitle(currentProduct.name) : '';
+  const { offers: regionalOffers } = currentProduct
+    ? getRegionalOffersForProduct(currentProduct, 'GLOBAL')
+    : { offers: [] as StoreOffer[] };
+  const regionalHistory = currentProduct
+    ? getRegionalPriceHistory(currentProduct, 'GLOBAL', regionalOffers)
+    : [];
 
   const bestOffer = getBestOffer(regionalOffers);
   const sortedOffers = sortOffers(regionalOffers, 'lowest-price', false);
@@ -93,50 +98,80 @@ export const ProductBottomSheet: React.FC = () => {
   const savingsAmount = Math.max(0, avgMarketPrice - lowestTotal);
   const bestInBag = Boolean(
     bestOffer &&
+      currentProduct &&
       state.bag.some((b) => b.productId === currentProduct.id && b.store === bestOffer.store)
   );
-  const trustScore = Math.min(99, Math.max(94, currentProduct.trustRating || 96));
-  const categoryLabel = CATEGORY_LABELS_TR[currentProduct.category] || currentProduct.category;
+  const trustScore = Math.min(99, Math.max(94, currentProduct?.trustRating || 96));
+  const categoryLabel = currentProduct
+    ? CATEGORY_LABELS_TR[currentProduct.category] || currentProduct.category
+    : '';
 
   return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${cleanName} Fiyat Analizi`}
-      className="animate-fade-in fixed inset-0 z-[9999] flex items-end justify-center sm:items-center sm:p-4"
-    >
-      {/* Translucent Backdrop — no backdrop-filter over active video/iframe for iPadOS Safari */}
-      <div
-        onClick={() => setDetailsSheetOpen(false)}
-        className="fixed inset-0 bg-black/65"
-      />
+    <AnimatePresence>
+      {isOpen && currentReel && currentProduct && (
+        <motion.div
+          key="comflu-price-bottom-sheet"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${cleanName} Fiyat Analizi`}
+          className="fixed inset-0 z-[9999] flex items-end justify-center"
+        >
+          {/* Translucent Backdrop — no backdrop-filter over active video/iframe for iPadOS Safari */}
+          <div
+            onClick={() => setDetailsSheetOpen(false)}
+            className="fixed inset-0 bg-black/60"
+          />
 
-      {/* Elevated Floating Modal / Bottom Sheet */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="animate-modal-spring relative z-10 flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-black/[0.08] bg-white pb-[env(safe-area-inset-bottom)] text-[#0B0B0F] shadow-[0_28px_80px_rgba(15,23,42,0.22)] transition-colors duration-250 dark:border-white/[0.09] dark:bg-[#111216] dark:text-white dark:shadow-[0_32px_90px_rgba(0,0,0,0.8)] sm:rounded-[28px]"
-      >
-        {/* Product Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-black/[0.07] px-5 py-4 dark:border-white/[0.08]">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-              <span className="text-[#2563EB] dark:text-[#3B82F6]">{currentProduct.brand}</span>
-              <span className="text-black/20 dark:text-white/25" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-[#52525B] dark:text-[#9CA3AF]">{categoryLabel}</span>
-              <span className="text-black/20 dark:text-white/25" aria-hidden="true">
-                ·
-              </span>
-              <span className="inline-flex items-center gap-1 text-[#059669] dark:text-[#10B981]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>%{trustScore} Güven</span>
-              </span>
+          {/* Spring-Animated Slide-Up Bottom Sheet (drag handle + tap outside or close button to dismiss) */}
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', damping: 32, stiffness: 360, mass: 0.85 }}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.35 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 90 || info.velocity.y > 500) {
+                setDetailsSheetOpen(false);
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-b-0 border-black/[0.08] bg-white pb-[env(safe-area-inset-bottom)] text-[#0B0B0F] shadow-[0_-20px_70px_rgba(15,23,42,0.22)] transition-colors duration-250 dark:border-white/[0.1] dark:bg-[#111216] dark:text-white dark:shadow-[0_-24px_80px_rgba(0,0,0,0.82)]"
+          >
+            {/* Swipe Grab Handle */}
+            <div className="flex shrink-0 justify-center pt-2.5 pb-1">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-10 rounded-full bg-black/15 dark:bg-white/20"
+              />
             </div>
 
-            <h2 className="mt-1 line-clamp-2 font-display text-base font-bold leading-snug text-[#0B0B0F] dark:text-white">
-              {cleanName}
-            </h2>
+            {/* Product Header */}
+            <div className="flex items-start justify-between gap-3 border-b border-black/[0.07] px-5 pt-2 pb-4 dark:border-white/[0.08]">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                  <span className="text-[#2563EB] dark:text-[#3B82F6]">{currentProduct.brand}</span>
+                  <span className="text-black/20 dark:text-white/25" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="text-[#52525B] dark:text-[#9CA3AF]">{categoryLabel}</span>
+                  <span className="text-black/20 dark:text-white/25" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#059669] dark:text-[#10B981]">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Doğrulanmış ABD Fiyatları</span>
+                  </span>
+                </div>
+
+                <h2 className="mt-1 line-clamp-2 font-display text-base font-bold leading-snug text-[#0B0B0F] dark:text-white">
+                  {cleanName}
+                </h2>
 
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <AnimatedPrice
@@ -201,7 +236,6 @@ export const ProductBottomSheet: React.FC = () => {
                 const stockStatus = getStockStatus(offer);
                 const stockLabel = formatStockStatusTR(stockStatus);
                 const isBest = idx === 0 || (bestOffer?.id === offer.id && offer.inStock);
-                const storeTrust = getSellerTrustScore(offer);
                 const saved = state.bag.some(
                   (b) => b.productId === currentProduct.id && b.store === offer.store
                 );
@@ -238,7 +272,7 @@ export const ProductBottomSheet: React.FC = () => {
                           )}
                           <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#059669] dark:text-[#10B981]">
                             <ShieldCheck className="h-3 w-3" />
-                            <span>Doğrulandı (%{storeTrust})</span>
+                            <span>Doğrulandı</span>
                           </span>
                         </div>
 
@@ -433,8 +467,10 @@ export const ProductBottomSheet: React.FC = () => {
             sitesinde tamamlanır.
           </p>
         </div>
-      </div>
-    </div>,
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body
   );
 };

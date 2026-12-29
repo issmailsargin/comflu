@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import { CategoryFilter } from '../../types/commerce';
+import { ComfluLogo } from './ComfluLogo';
 
 interface DesktopSidebarProps {
   expanded: boolean;
@@ -72,21 +73,14 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('reels')}
-            className="flex items-center gap-2.5 text-left transition-transform ease-comflu active:scale-[0.96]"
+            className="flex min-w-0 items-center text-left transition-transform ease-comflu active:scale-[0.96]"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-black/[0.08] bg-[#F5F5F7] text-[#2563EB] shadow-[0_6px_18px_rgba(37,99,235,0.16)] dark:border-white/15 dark:bg-[#161820] dark:text-[#3B82F6] dark:shadow-[0_0_24px_rgba(37,99,235,0.28)]">
-              <ScanLine className="h-[18px] w-[18px]" />
-            </span>
-            {expanded && (
-              <div className="min-w-0">
-                <span className="block font-display text-base font-bold tracking-[-0.03em] text-[#0B0B0F] dark:text-white">
-                  Comflu
-                </span>
-                <span className="block truncate text-[10px] font-medium text-[#52525B] dark:text-[#9CA3AF]">
-                  Videoda gör, yakala
-                </span>
-              </div>
-            )}
+            <ComfluLogo
+              variant={expanded ? 'horizontal' : 'mark'}
+              size="md"
+              withBadge
+              subtitle={expanded ? 'Videoda gör, yakala' : undefined}
+            />
           </button>
 
           <button
@@ -237,7 +231,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           {/* Nasıl Kullanılır */}
           <button
             type="button"
-            onClick={() => setHowToUseOpen(true)}
+            onClick={() => setHowToUseOpen(true, 'howto')}
             title="Nasıl Kullanılır?"
             className={`flex h-11 w-full touch-manipulation items-center rounded-2xl px-3 text-xs font-semibold transition-all duration-200 ease-comflu active:scale-[0.96] ${
               expanded ? 'gap-3' : 'justify-center'
@@ -361,18 +355,25 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         </button>
 
         {expanded && (
-          <div className="flex items-center justify-between px-1.5 pt-1 text-[10px] text-[#52525B] dark:text-[#9CA3AF]/75">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1.5 pt-1 text-[10px] text-[#52525B] dark:text-[#9CA3AF]/75">
+            <button
+              type="button"
+              onClick={() => setHowToUseOpen(true, 'about')}
+              className="whitespace-nowrap transition-colors hover:text-[#0B0B0F] dark:hover:text-white"
+            >
+              Biz Kimiz?
+            </button>
             <button
               type="button"
               onClick={() => onOpenDocument('privacy')}
-              className="hover:text-[#0B0B0F] dark:hover:text-white"
+              className="whitespace-nowrap transition-colors hover:text-[#0B0B0F] dark:hover:text-white"
             >
               Gizlilik Politikası
             </button>
             <button
               type="button"
               onClick={() => onOpenDocument('terms')}
-              className="hover:text-[#0B0B0F] dark:hover:text-white"
+              className="whitespace-nowrap transition-colors hover:text-[#0B0B0F] dark:hover:text-white"
             >
               Koşullar
             </button>

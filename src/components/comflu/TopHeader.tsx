@@ -1,8 +1,9 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Moon, RefreshCw, ScanLine, ShieldCheck, Sun } from 'lucide-react';
+import { Moon, RefreshCw, ShieldCheck, Sun } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
 import { CategoryFilter } from '../../types/commerce';
+import { ComfluLogo } from './ComfluLogo';
 
 interface TopHeaderProps {
   onOpenDocument?: (doc: 'privacy' | 'terms') => void;
@@ -34,14 +35,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenDocument }) => {
         <button
           type="button"
           onClick={() => setActiveTab('reels')}
-          className="flex items-center gap-2 text-left transition-transform ease-comflu active:scale-[0.96]"
+          className="flex items-center text-left transition-transform ease-comflu active:scale-[0.96]"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-xl border border-black/[0.08] bg-[#F5F5F7] text-[#2563EB] dark:border-white/15 dark:bg-[#111216] dark:text-[#3B82F6]">
-            <ScanLine className="h-3.5 w-3.5" />
-          </span>
-          <span className="font-display text-base font-bold tracking-[-0.03em] text-[#0B0B0F] dark:text-white">
-            Comflu
-          </span>
+          <ComfluLogo variant="horizontal" size="sm" withBadge />
         </button>
 
         <div className="flex items-center gap-1.5">

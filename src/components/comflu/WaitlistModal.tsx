@@ -1,17 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Mail, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Loader2, Mail, RotateCcw, X } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { ComfluLogo } from './ComfluLogo';
+
+export const WAITLIST_EMAIL = "sargiismail6@gmail.com";
 
 const WAITLIST_STORAGE_KEY = 'comflu_waitlist_signups_v1';
 
-/**
- * Configure a backend or webhook URL here (e.g., Formspree, Supabase Edge Function, or custom API)
- * to automatically forward early-access waitlist signups in addition to local persistence.
- */
-export const EARLY_ACCESS_ENDPOINT = '';
-
-type WaitlistRole = 'Alıcı' | 'İçerik Üretici' | 'Marka / Yatırımcı';
+type WaitlistRole = 'Alıcı' | 'İçerik Üretici' | 'Marka & Yatırımcı';
 
 export const WaitlistModal: React.FC = () => {
   const { state, closeWaitlistModal, pushToast } = useComflu();
@@ -42,6 +39,8 @@ export const WaitlistModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     if (!isValidEmail) {
       setError('Lütfen geçerli bir e-posta adresi girin.');
       return;
@@ -50,44 +49,69 @@ export const WaitlistModal: React.FC = () => {
     setIsSubmitting(true);
     setError(null);
 
-    const payload = {
-      email: emailTrimmed,
-      role,
-      source: state.waitlistModal.source || 'Erken Erişim',
-      createdAt: new Date().toISOString(),
-    };
-
     try {
-      const prevRaw = localStorage.getItem(WAITLIST_STORAGE_KEY);
-      const prevList = prevRaw ? JSON.parse(prevRaw) : [];
-      const nextList = Array.isArray(prevList)
-        ? [payload, ...prevList.filter((item: any) => item?.email !== emailTrimmed)]
-        : [payload];
-      localStorage.setItem(WAITLIST_STORAGE_KEY, JSON.stringify(nextList));
-    } catch {
-      // Ignore storage restrictions
-    }
+      const response = await fetch(`https://formsubmit.co/ajax/${WAITLIST_EMAIL}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          email: emailTrimmed,
+          profil: role,
+          kaynak: 'comflu.app Erken Erişim',
+          _subject: 'Yeni Comflu Erken Erişim Kaydı!',
+          _template: 'table',
+          _captcha: 'false',
+        }),
+      });
 
-    if (EARLY_ACCESS_ENDPOINT) {
+      let parsed: Record<string, unknown> | null = null;
       try {
-        await fetch(EARLY_ACCESS_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        parsed = await response.json();
       } catch {
-        // Non-blocking fallback — signup is safely persisted locally
+        parsed = null;
       }
-    }
 
-    setIsSubmitting(false);
-    setSubmittedEmail(emailTrimmed);
-    setEmail('');
-    pushToast(
-      'Erken erişim listesine eklendin!',
-      'Davetin hazır olduğunda sana haber vereceğiz.',
-      'emerald'
-    );
+      const explicitlyFailed =
+        parsed && (parsed.success === false || parsed.success === 'false');
+
+      if (!response.ok || explicitlyFailed) {
+        throw new Error('FormSubmit delivery failed');
+      }
+
+      // Persist confirmed submission locally as a record
+      try {
+        const prevRaw = localStorage.getItem(WAITLIST_STORAGE_KEY);
+        const prevList = prevRaw ? JSON.parse(prevRaw) : [];
+        const record = {
+          email: emailTrimmed,
+          profil: role,
+          kaynak: 'comflu.app Erken Erişim',
+          createdAt: new Date().toISOString(),
+        };
+        const nextList = Array.isArray(prevList)
+          ? [record, ...prevList.filter((item: any) => item?.email !== emailTrimmed)]
+          : [record];
+        localStorage.setItem(WAITLIST_STORAGE_KEY, JSON.stringify(nextList));
+      } catch {
+        // Ignore storage restrictions
+      }
+
+      setSubmittedEmail(emailTrimmed);
+      setEmail('');
+      pushToast(
+        'Erken erişim talebin iletildi!',
+        'Davetin hazır olduğunda e-posta adresine haber vereceğiz.',
+        'emerald'
+      );
+    } catch {
+      setError(
+        'Gönderim sırasında bağlantı sorunu oluştu. Lütfen internet bağlantını kontrol edip tekrar dene.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return createPortal(
@@ -98,7 +122,7 @@ export const WaitlistModal: React.FC = () => {
       className="fixed inset-0 z-[10010] flex items-end justify-center p-0 sm:items-center sm:p-4"
     >
       <div
-        className="animate-fade-in fixed inset-0 bg-black/65"
+        className="animate-fade-in fixed inset-0 bg-black/60"
         onClick={handleClose}
       />
 
@@ -107,12 +131,7 @@ export const WaitlistModal: React.FC = () => {
         className="animate-modal-spring relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] border border-black/[0.08] bg-white pb-[env(safe-area-inset-bottom)] text-[#0B0B0F] shadow-[0_28px_80px_rgba(15,23,42,0.22)] transition-colors duration-250 dark:border-white/[0.1] dark:bg-[#111216] dark:text-white dark:shadow-[0_32px_90px_rgba(0,0,0,0.75)] sm:rounded-[28px]"
       >
         <div className="flex items-center justify-between border-b border-black/[0.07] px-6 py-4 dark:border-white/[0.08]">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#059669] dark:text-emerald-400" />
-            <span className="text-xs font-bold tracking-wide text-[#0B0B0F] uppercase dark:text-white">
-              Erken Erişim
-            </span>
-          </div>
+          <ComfluLogo variant="horizontal" size="sm" withBadge subtitle="Erken Erişim" />
           <button
             type="button"
             onClick={handleClose}
@@ -149,7 +168,7 @@ export const WaitlistModal: React.FC = () => {
                 </span>{' '}
                 adresi{' '}
                 <span className="font-semibold text-[#0B0B0F] dark:text-white">{role}</span>{' '}
-                profiliyle öncelikli davet listesine kaydedildi.
+                profiliyle öncelikli davet listemize iletildi.
               </p>
               <button
                 type="button"
@@ -157,7 +176,7 @@ export const WaitlistModal: React.FC = () => {
                   setSubmittedEmail(null);
                   handleClose();
                 }}
-                className="btn-sheen ease-comflu mt-6 w-full rounded-2xl bg-[#0B0B0F] py-3 text-sm font-semibold text-white transition-all hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
+                className="btn-sheen ease-comflu mt-6 w-full rounded-2xl bg-[#0B1226] py-3 text-sm font-semibold text-white transition-all hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
               >
                 Comflu&apos;ya Dön
               </button>
@@ -169,8 +188,8 @@ export const WaitlistModal: React.FC = () => {
                   Erken Erişime Katıl
                 </h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-                  iOS ve Android uygulamaları, anlık USD fiyat düşüş alarmları ve Creator Studio
-                  özellikleri için öncelikli erişim al.
+                  iOS ve Android uygulamaları, anlık USD fiyat düşüş alarmları ve İçerik Stüdyosu
+                  özellikleri için öncelikli davet al.
                 </p>
               </div>
 
@@ -179,7 +198,7 @@ export const WaitlistModal: React.FC = () => {
                   Katılım Profili
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {(['Alıcı', 'İçerik Üretici', 'Marka / Yatırımcı'] as WaitlistRole[]).map(
+                  {(['Alıcı', 'İçerik Üretici', 'Marka & Yatırımcı'] as WaitlistRole[]).map(
                     (option) => (
                       <button
                         key={option}
@@ -187,7 +206,7 @@ export const WaitlistModal: React.FC = () => {
                         onClick={() => setRole(option)}
                         className={`ease-comflu rounded-xl border px-2 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
                           role === option
-                            ? 'border-[#2563EB] bg-[#2563EB] text-white dark:border-white dark:bg-white dark:text-[#070709]'
+                            ? 'border-[#0B1226] bg-[#0B1226] text-white dark:border-white dark:bg-white dark:text-[#070709]'
                             : 'border-black/[0.08] bg-[#F5F5F7] text-[#52525B] hover:text-[#0B0B0F] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white/75 dark:hover:bg-white/[0.09]'
                         }`}
                       >
@@ -217,23 +236,40 @@ export const WaitlistModal: React.FC = () => {
                     }}
                     placeholder="ornek@email.com"
                     required
-                    className="w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] py-3 pr-3.5 pl-10 text-sm text-[#0B0B0F] placeholder:text-[#71717A] focus:border-[#2563EB] focus:bg-white focus:outline-none dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white dark:placeholder:text-white/35 dark:focus:border-[#3B82F6] dark:focus:bg-white/[0.06]"
+                    disabled={isSubmitting}
+                    className="w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] py-3 pr-3.5 pl-10 text-sm text-[#0B0B0F] placeholder:text-[#71717A] focus:border-[#2563EB] focus:bg-white focus:outline-none disabled:opacity-60 dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white dark:placeholder:text-white/35 dark:focus:border-[#3B82F6] dark:focus:bg-white/[0.06]"
                   />
                 </div>
                 {error && (
-                  <p className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-                    {error}
-                  </p>
+                  <div className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                    <span>{error}</span>
+                    <button
+                      type="submit"
+                      className="inline-flex shrink-0 items-center gap-1 font-semibold underline"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Tekrar Dene</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="btn-sheen ease-comflu flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.35)] transition-all hover:bg-[#3B82F6] active:scale-[0.96] disabled:opacity-60"
+                className="btn-sheen ease-comflu flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.35)] transition-all hover:bg-[#3B82F6] active:scale-[0.96] disabled:opacity-65"
               >
-                <span>{isSubmitting ? 'Kaydediliyor...' : 'Erken Erişim İste'}</span>
-                <ArrowRight className="h-4 w-4" />
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Gönderiliyor...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Erken Erişim İste</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
               </button>
 
               <p className="text-center text-[11px] text-[#71717A] dark:text-white/40">

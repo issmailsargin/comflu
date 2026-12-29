@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BarChart3,
-  Check,
   CheckCircle2,
+  ChevronUp,
   ScanLine,
   Share2,
-  ShieldCheck,
   ShoppingBag,
   Sparkles,
 } from 'lucide-react';
@@ -13,7 +11,6 @@ import { TaggedProduct, VideoPost } from '../../types/commerce';
 import { useComflu } from '../../store/ComfluContext';
 import {
   canonicalizeProductTitle,
-  formatUSD,
   getBestOffer,
   getTotalPrice,
 } from '../../utils/pricing';
@@ -29,13 +26,6 @@ interface VideoSlideProps {
   onToggleMute: () => void;
   onUnavailable?: (youtubeId: string) => void;
 }
-
-const CATEGORY_LABELS_TR: Record<string, string> = {
-  Tech: 'Teknoloji',
-  Beauty: 'Güzellik',
-  Fashion: 'Moda',
-  Gadgets: 'Ev & Yaşam',
-};
 
 export const VideoSlide: React.FC<VideoSlideProps> = ({
   video,
@@ -71,25 +61,11 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
 
   const bestOffer = getBestOffer(regionalData.offers);
   const lowestPrice = bestOffer ? getTotalPrice(bestOffer) : 89;
-  const avgMarketPrice =
-    regionalData.offers.length > 0
-      ? Math.max(
-          lowestPrice + 6,
-          Math.round(
-            regionalData.offers.reduce((sum, offer) => sum + getTotalPrice(offer), 0) /
-              regionalData.offers.length
-          )
-        )
-      : Math.round(lowestPrice * 1.12);
-
-  const storeCount = regionalData.offers.length || 4;
-  const trustScore = Math.min(99, Math.max(94, highlightedProduct?.trustRating ?? 96));
   const alreadyInBag = highlightedProduct ? isInBag(highlightedProduct.id) : false;
 
   const cleanProductName = canonicalizeProductTitle(
     highlightedProduct?.name || video.title
   );
-  const categoryLabel = CATEGORY_LABELS_TR[video.category] || video.category;
 
   useEffect(() => {
     if (isVisibleActive && video.taggedProducts[0]) {
@@ -207,113 +183,59 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
             </div>
           )}
 
-          {/* Subtle Bottom Scrim for Contrast Above Moving Video */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-60 bg-gradient-to-t from-[#070709]/95 via-[#070709]/55 to-transparent" />
+          {/* Measured Compact Bottom Scrim (keeps >80% of 9:16 vertical video crystal clear) */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-40 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
 
-          {/* Bottom-Left Always-Visible Creator Attribution + Floating Product & Best Price Card (z-30) */}
+          {/* Compact 2-Line Instagram-Style Bottom Caption + Interactive Price Pill (z-30) */}
           <div
             onClick={stopBubble}
             onPointerDown={stopBubble}
             onMouseDown={stopBubble}
             className="pointer-events-auto absolute inset-x-3 bottom-3 z-30 space-y-2"
           >
-            {/* Compact Creator & Category Line */}
-            <div className="px-0.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
-                <span className="truncate">{channelLabel}</span>
+            {/* Line 1: Creator/brand + concise 1-line Turkish description */}
+            <div className="flex items-center gap-1.5 px-0.5 text-[11px] leading-snug text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              <span className="inline-flex shrink-0 items-center gap-1 font-bold text-white">
+                <span className="max-w-[118px] truncate">{channelLabel}</span>
                 {video.creatorVerified && (
                   <CheckCircle2 className="h-3 w-3 shrink-0 text-[#3B82F6]" />
                 )}
-                <span className="text-white/40" aria-hidden="true">
-                  ·
-                </span>
-                <span className="shrink-0 text-[10px] font-medium text-white/85">
-                  {categoryLabel}
-                </span>
-              </div>
-              <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-white/80">
+              </span>
+              <span className="text-white/45" aria-hidden="true">
+                ·
+              </span>
+              <p className="min-w-0 flex-1 truncate font-medium text-white/85">
                 {video.caption}
               </p>
             </div>
 
-            {/* Always-Visible Product Card (no backdrop-filter over video for iPadOS WebKit stability) */}
+            {/* Line 2: Sleek compact translucent product & USD price pill */}
             {highlightedProduct && (
-              <div className="animate-card-enter rounded-2xl border border-white/[0.12] bg-[#111216]/95 p-3 text-white shadow-[0_16px_40px_rgba(0,0,0,0.65)]">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3B82F6]">
-                        {highlightedProduct.brand}
-                      </p>
-                      <span className="text-white/25" aria-hidden="true">
-                        ·
-                      </span>
-                      <span className="text-[10px] font-medium text-emerald-400">
-                        Stokta · Tam Eşleşme
-                      </span>
-                    </div>
-                    <h3 className="line-clamp-1 font-display text-xs font-bold leading-snug text-white">
-                      {cleanProductName}
-                    </h3>
-                  </div>
+              <button
+                type="button"
+                onClick={handleOpenComparePrices}
+                onPointerDown={stopBubble}
+                aria-label={`${cleanProductName} fiyatlarını karşılaştır`}
+                className="group relative z-30 flex min-h-[40px] w-full touch-manipulation items-center justify-between gap-2 rounded-full border border-white/20 bg-black/65 px-3.5 py-2 text-left text-white shadow-[0_10px_28px_rgba(0,0,0,0.45)] transition-all duration-200 ease-comflu hover:border-white/35 hover:bg-black/78 active:scale-[0.98]"
+              >
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px]">
+                  <span className="truncate font-semibold text-white">
+                    {cleanProductName}
+                  </span>
+                  <span className="shrink-0 text-white/40" aria-hidden="true">
+                    ·
+                  </span>
+                  <AnimatedPrice
+                    value={lowestPrice}
+                    className="shrink-0 font-mono text-xs font-bold text-[#10B981]"
+                  />
+                </span>
 
-                  <button
-                    type="button"
-                    onClick={handleSave}
-                    onPointerDown={stopBubble}
-                    aria-label={alreadyInBag ? 'Kaydedildi' : 'Ürünü Kaydet'}
-                    title={alreadyInBag ? 'Kaydedildi' : 'Kaydet'}
-                    className={`relative z-30 flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-xl border transition-all ease-comflu active:scale-[0.96] ${
-                      alreadyInBag
-                        ? 'border-[#10B981]/50 bg-[#10B981] text-[#070709]'
-                        : 'border-white/[0.12] bg-white/[0.06] text-white/85 hover:border-white/25 hover:bg-white/[0.12]'
-                    }`}
-                  >
-                    {alreadyInBag ? (
-                      <Check className="h-3.5 w-3.5" />
-                    ) : (
-                      <ShoppingBag className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </div>
-
-                {/* Lowest USD Price vs Crossed-Out Avg + Trust Score + Store Count */}
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="flex items-baseline gap-1.5">
-                    <AnimatedPrice
-                      value={lowestPrice}
-                      className="font-mono text-base font-bold text-[#10B981]"
-                    />
-                    <span className="font-mono text-[11px] font-medium tabular-nums text-[#9CA3AF] line-through">
-                      {formatUSD(avgMarketPrice)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 text-[10px] font-semibold">
-                    <span className="inline-flex items-center gap-0.5 rounded-md bg-[#10B981]/15 px-1.5 py-0.5 font-mono tabular-nums text-[#10B981]">
-                      <ShieldCheck className="h-3 w-3 shrink-0" />
-                      <span>%{trustScore} Güven</span>
-                    </span>
-                    <span className="text-white/25" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="whitespace-nowrap text-[#9CA3AF]">
-                      {storeCount} mağaza
-                    </span>
-                  </div>
-                </div>
-
-                {/* Prominent Compare Prices CTA */}
-                <button
-                  type="button"
-                  onClick={handleOpenComparePrices}
-                  onPointerDown={stopBubble}
-                  className="btn-sheen relative z-30 mt-2.5 flex h-9 w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#070709] transition-all duration-200 ease-comflu hover:bg-zinc-100 active:scale-[0.96]"
-                >
-                  <BarChart3 className="h-3.5 w-3.5" />
-                  <span>Fiyatları Karşılaştır</span>
-                </button>
-              </div>
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-white/90 transition-colors group-hover:text-white">
+                  <span>Fiyatları Gör</span>
+                  <ChevronUp className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5" />
+                </span>
+              </button>
             )}
           </div>
         </div>
