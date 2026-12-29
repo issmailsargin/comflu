@@ -15,39 +15,41 @@ interface ComfluLogoProps {
  */
 export const ComfluMarkSvg: React.FC<{ className?: string }> = ({ className = 'h-6 w-6' }) => (
   <svg
-    viewBox="0 0 64 64"
+    viewBox="-8 -8 80 80"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
     className={className}
   >
-    <path
-      d="M49.5 16.2L44.2 12.2L41.4 15.2A21.5 21.5 0 1 0 41.4 48.8L44.2 51.8L49.5 47.8"
-      stroke="currentColor"
-      strokeWidth="4.3"
-      strokeLinecap="butt"
-      strokeLinejoin="miter"
-    />
-    <path
-      d="M45.8 19.6L42.3 16.8L39.6 19.6"
-      stroke="currentColor"
-      strokeWidth="3.4"
-      strokeLinecap="butt"
-      strokeLinejoin="miter"
-    />
-    <path
-      d="M45.8 44.4L42.3 47.2L39.6 44.4"
-      stroke="currentColor"
-      strokeWidth="3.4"
-      strokeLinecap="butt"
-      strokeLinejoin="miter"
-    />
-    <path
-      d="M41.8 22.8A13.6 13.6 0 1 0 41.8 41.2"
-      stroke="currentColor"
-      strokeWidth="4.3"
-      strokeLinecap="butt"
-    />
+    <g transform="translate(2.8, 0)">
+      <path
+        d="M49.5 16.2L44.2 12.2L41.4 15.2A21.5 21.5 0 1 0 41.4 48.8L44.2 51.8L49.5 47.8"
+        stroke="currentColor"
+        strokeWidth="4.3"
+        strokeLinecap="butt"
+        strokeLinejoin="miter"
+      />
+      <path
+        d="M45.8 19.6L42.3 16.8L39.6 19.6"
+        stroke="currentColor"
+        strokeWidth="3.4"
+        strokeLinecap="butt"
+        strokeLinejoin="miter"
+      />
+      <path
+        d="M45.8 44.4L42.3 47.2L39.6 44.4"
+        stroke="currentColor"
+        strokeWidth="3.4"
+        strokeLinecap="butt"
+        strokeLinejoin="miter"
+      />
+      <path
+        d="M41.8 22.8A13.6 13.6 0 1 0 41.8 41.2"
+        stroke="currentColor"
+        strokeWidth="4.3"
+        strokeLinecap="butt"
+      />
+    </g>
   </svg>
 );
 
@@ -79,24 +81,24 @@ export const ComfluLogo: React.FC<ComfluLogoProps> = ({
 
   const markNode = withBadge ? (
     <span
-      className={`flex shrink-0 items-center justify-center overflow-hidden border border-[#0B1226]/[0.08] bg-[#E3F0F9] text-[#0B1226] shadow-[0_4px_14px_rgba(11,18,38,0.08)] transition-colors duration-250 dark:border-white/[0.14] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)] ${badgeClasses}`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-[#0B1226]/[0.08] bg-[#E1EFF8] p-0 text-[#0B1226] shadow-[0_4px_14px_rgba(11,18,38,0.08)] transition-colors duration-250 dark:border-white/[0.14] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)] ${badgeClasses}`}
     >
       {!imgFailed ? (
         <img
-          src="/comflu-logo.png?v=3"
+          src="/comflu-logo.png?v=4"
           alt="Comflu"
           onError={() => setImgFailed(true)}
           className="h-full w-full object-contain"
         />
       ) : (
-        <ComfluMarkSvg className={svgClasses} />
+        <ComfluMarkSvg className="h-full w-full" />
       )}
     </span>
   ) : (
-    <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-xl text-[#0B1226] dark:text-white">
+    <span className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl p-0 text-[#0B1226] dark:text-white">
       {!imgFailed ? (
         <img
-          src="/comflu-logo.png?v=3"
+          src="/comflu-logo.png?v=4"
           alt="Comflu"
           onError={() => setImgFailed(true)}
           className={`${svgClasses} rounded-lg object-contain`}
