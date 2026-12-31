@@ -23,10 +23,11 @@ import {
   ScanLine,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { useCurrency, useLocale } from '../../context/LocaleContext';
+import { localizeCategory, localizeStockStatus } from '../../i18n/translations';
 import {
   canonicalizeProductTitle,
   enforceRealisticUSDPrice,
-  formatStockStatusTR,
   formatUSD,
   formatUpdatedTimestamp,
   getBestOffer,
@@ -158,6 +159,8 @@ export const CameraScannerView: React.FC = () => {
     isInBag,
     pushToast,
   } = useComflu();
+  const { t, language, isRTL } = useLocale();
+  const { formatPrice } = useCurrency();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -412,9 +415,9 @@ export const CameraScannerView: React.FC = () => {
       persistRecentScan(outcome.result);
       const cheapest = getBestOffer(outcome.result.offers);
       pushToast(
-        `AI Match · ${outcome.result.brand}`,
+        `${outcome.result.brand}`,
         cheapest
-          ? `${outcome.result.name} · ${formatUSD(getTotalPrice(cheapest))}`
+          ? `${outcome.result.name} · ${formatPrice(getTotalPrice(cheapest))}`
           : outcome.result.name,
         'emerald'
       );
@@ -425,9 +428,9 @@ export const CameraScannerView: React.FC = () => {
       persistRecentScan(fallbackResult);
       const cheapest = getBestOffer(fallbackResult.offers);
       pushToast(
-        `Reel Match · ${fallbackResult.brand}`,
+        `${fallbackResult.brand}`,
         cheapest
-          ? `${fallbackResult.name} · ${formatUSD(getTotalPrice(cheapest))}`
+          ? `${fallbackResult.name} · ${formatPrice(getTotalPrice(cheapest))}`
           : fallbackResult.name,
         'emerald'
       );
@@ -561,9 +564,9 @@ export const CameraScannerView: React.FC = () => {
         setVerifiedByUser(true);
         const cheapest = getBestOffer(fallbackResult.offers);
         pushToast(
-          `Video Eşleşmesi · ${fallbackResult.brand}`,
+          `${fallbackResult.brand}`,
           cheapest
-            ? `${fallbackResult.name} · ${formatUSD(getTotalPrice(cheapest))}`
+            ? `${fallbackResult.name} · ${formatPrice(getTotalPrice(cheapest))}`
             : fallbackResult.name,
           'emerald'
         );
@@ -783,14 +786,14 @@ export const CameraScannerView: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 rounded-2xl border border-white/[0.12] bg-[#111216]/90 px-3.5 py-1.5 shadow-lg">
                 <h1 className="font-display text-xs font-bold tracking-[-0.02em] text-white">
-                  Görsel Tara &amp; Link Bulucu
+                  {t('scannerTitle')}
                 </h1>
                 <p className="text-[10px] font-medium text-[#9CA3AF]">
                   {torchOn
                     ? hardwareTorchSupported
-                      ? 'Flaş açık · Ürünü merkeze al'
-                      : 'Ekran ışığı açık · Ürünü merkeze al'
-                    : 'Fotoğraf çek, yükle veya video linki yapıştır'}
+                      ? 'Flash On'
+                      : 'Fill Light On'
+                    : t('scannerSubtitle')}
                 </p>
               </div>
 
@@ -800,7 +803,7 @@ export const CameraScannerView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleToggleFlashlight}
-                      aria-label={torchOn ? 'Flaş ışığını kapat' : 'Flaş ışığını aç'}
+                      aria-label={torchOn ? 'Flashlight Off' : 'Flashlight On'}
                       aria-pressed={torchOn}
                       className={`ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-full border shadow-lg transition-all duration-200 hover:scale-105 active:scale-[0.95] ${
                         torchOn
@@ -821,7 +824,7 @@ export const CameraScannerView: React.FC = () => {
                         onClick={() =>
                           setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
                         }
-                        aria-label="Kamerayı çevir"
+                        aria-label="Switch Camera"
                         className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-full border border-white/[0.14] bg-[#111216]/90 text-white shadow-lg transition-all duration-200 hover:scale-105 hover:bg-[#1A1C23] active:scale-[0.95]"
                       >
                         <RefreshCw className="h-[18px] w-[18px]" />
@@ -833,7 +836,7 @@ export const CameraScannerView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('reels')}
-                  aria-label="Tarayıcıyı kapat"
+                  aria-label={t('closeLabel')}
                   className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-full border border-white/[0.14] bg-[#111216]/90 text-white shadow-lg transition-all duration-200 hover:scale-105 hover:bg-[#1A1C23] active:scale-[0.95]"
                 >
                   <X className="h-[18px] w-[18px]" />
@@ -850,8 +853,8 @@ export const CameraScannerView: React.FC = () => {
                     type="text"
                     value={linkInput}
                     onChange={(e) => handleLinkInputChange(e.target.value)}
-                    placeholder="YouTube Shorts, Reels linki veya ürün adı..."
-                    aria-label="Video veya ürün linki yapıştır"
+                    placeholder={t('scannerPlaceholder')}
+                    aria-label={t('scannerPlaceholder')}
                     className="h-11 min-h-[44px] w-full rounded-2xl border border-white/[0.14] bg-[#111216]/92 pl-9 pr-3 text-xs text-white placeholder:text-white/40 shadow-lg outline-none focus:border-[#3B82F6]"
                   />
                 </div>
@@ -860,7 +863,7 @@ export const CameraScannerView: React.FC = () => {
                   disabled={!linkInput.trim() || isAnalyzing}
                   className="btn-sheen ease-comflu h-11 min-h-[44px] shrink-0 touch-manipulation rounded-2xl bg-[#2563EB] px-3.5 text-xs font-semibold text-white shadow-lg transition-all hover:bg-[#3B82F6] active:scale-[0.96] disabled:opacity-45"
                 >
-                  Önizle
+                  {t('scannerPreviewBtn')}
                 </button>
               </form>
             )}
@@ -1226,7 +1229,7 @@ export const CameraScannerView: React.FC = () => {
               <div className="grid w-full grid-cols-2 gap-2.5">
                 <label className="btn-sheen ease-comflu flex h-12 min-h-[44px] cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#2563EB] px-3 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.4)] transition-all duration-200 hover:bg-[#3B82F6] active:scale-[0.96]">
                   <Camera className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap">Fotoğraf Çek</span>
+                  <span className="whitespace-nowrap">{t('scannerTakePhoto')}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1239,7 +1242,7 @@ export const CameraScannerView: React.FC = () => {
 
                 <label className="ease-comflu flex h-12 min-h-[44px] cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-2xl border border-white/[0.14] bg-[#111216]/92 px-3 text-xs font-semibold text-white shadow-lg transition-all duration-200 hover:bg-[#1B1D24] active:scale-[0.96]">
                   <ImageIcon className="h-4 w-4 shrink-0 text-[#60A5FA]" />
-                  <span className="whitespace-nowrap">Fotoğraf Yükle</span>
+                  <span className="whitespace-nowrap">{t('scannerUploadPhoto')}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1255,17 +1258,25 @@ export const CameraScannerView: React.FC = () => {
 
         {/* Adaptive Light/Dark Slide-Up Exact Match & Similar Match Comparison Sheet */}
         {result && bestOffer && (
-          <div className="animate-modal-spring absolute inset-x-0 bottom-0 z-30 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[28px] border-t border-black/[0.08] bg-white text-[#0B0B0F] shadow-[0_-24px_80px_rgba(0,0,0,0.28)] dark:border-white/[0.12] dark:bg-[#111216] dark:text-white dark:shadow-[0_-24px_80px_rgba(0,0,0,0.8)]">
+          <div
+            dir={isRTL ? 'rtl' : 'ltr'}
+            className="animate-modal-spring absolute inset-x-0 bottom-0 z-30 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[28px] border-t border-black/[0.08] bg-white text-[#0B0B0F] shadow-[0_-24px_80px_rgba(0,0,0,0.28)] dark:border-white/[0.12] dark:bg-[#111216] dark:text-white dark:shadow-[0_-24px_80px_rgba(0,0,0,0.8)]"
+          >
             {/* Header */}
             <div className="flex items-start justify-between gap-3 border-b border-black/[0.08] px-5 py-4 dark:border-white/[0.08]">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
                   <span className="text-[#2563EB] dark:text-[#60A5FA]">{result.brand}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{result.category}</span>
+                  <span>
+                    {localizeCategory(
+                      language,
+                      (result.category as 'Tech' | 'Fashion' | 'Beauty' | 'Gadgets') || 'Tech'
+                    )}
+                  </span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-                    %{Math.round(result.confidence)} eşleşme
+                    {t('verifiedPct', { pct: Math.round(result.confidence) })}
                   </span>
                 </div>
                 <h2 className="mt-0.5 line-clamp-2 font-display text-base font-bold leading-snug tracking-[-0.02em] text-[#0B0B0F] dark:text-white">
@@ -1279,15 +1290,14 @@ export const CameraScannerView: React.FC = () => {
                 <p className="mt-1 flex items-center gap-1 text-[10px] font-medium text-[#52525B]/80 dark:text-white/45">
                   <Clock className="h-3 w-3 shrink-0" />
                   <span>
-                    {result.grounded ? 'Canlı arama fiyatı · ' : 'Doğrulanmış · '}
-                    Güncellendi: {formatUpdatedTimestamp(result.priceUpdatedAt)}
+                    {t('verified')} · {t('updatedLabel')}: {formatUpdatedTimestamp(result.priceUpdatedAt)}
                   </span>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleResetScan}
-                aria-label="Kapat ve başka ürün tara"
+                aria-label={t('closeLabel')}
                 className="ease-comflu flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border border-black/[0.09] bg-black/[0.04] text-[#52525B] transition-all hover:bg-black/[0.08] hover:text-[#0B0B0F] active:scale-[0.95] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white/70 dark:hover:bg-white/[0.12] dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -1359,10 +1369,10 @@ export const CameraScannerView: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white dark:bg-emerald-500 dark:text-[#070709]">
                         <ShieldCheck className="h-3 w-3 shrink-0" />
-                        En İyi Fiyat
+                        {t('bestPrice')}
                       </span>
                       <span className="truncate text-[11px] font-semibold text-[#0B0B0F]/80 dark:text-white/80">
-                        {bestOffer.store} · {formatStockStatusTR(getStockStatus(bestOffer))}
+                        {bestOffer.store} · {localizeStockStatus(language, getStockStatus(bestOffer))}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-baseline gap-2">
@@ -1371,16 +1381,16 @@ export const CameraScannerView: React.FC = () => {
                       </span>
                       {maxSavings > 0 && (
                         <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                          {formatUSD(maxSavings)} tasarruf
+                          {t('savings', { amount: formatPrice(maxSavings) })}
                         </span>
                       )}
                     </div>
                     {result.priceAnalysis && (
                       <p className="mt-1 text-[11px] font-medium text-[#52525B] dark:text-[#9CA3AF]">
-                        Adil fiyat aralığı:{' '}
+                        {t('scannerFairRange')}:{' '}
                         <span className="font-mono font-semibold tabular-nums text-[#0B0B0F] dark:text-white">
-                          {formatUSD(result.priceAnalysis.fairRangeMin)} –{' '}
-                          {formatUSD(result.priceAnalysis.fairRangeMax)}
+                          {formatPrice(result.priceAnalysis.fairRangeMin)} –{' '}
+                          {formatPrice(result.priceAnalysis.fairRangeMax)}
                         </span>
                       </p>
                     )}
@@ -1393,7 +1403,7 @@ export const CameraScannerView: React.FC = () => {
                       rel="noopener noreferrer"
                       className="btn-sheen ease-comflu flex h-11 min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0B0B0F] px-4 text-xs font-semibold text-white shadow-sm transition-all hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
                     >
-                      <span>Mağazaya Git</span>
+                      <span>{t('goToStore')}</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                     <button
@@ -1424,12 +1434,12 @@ export const CameraScannerView: React.FC = () => {
                       {primaryInBag ? (
                         <>
                           <Check className="h-3.5 w-3.5" />
-                          <span>Kaydedildi</span>
+                          <span>{t('actionSavedFull')}</span>
                         </>
                       ) : (
                         <>
                           <ShoppingBag className="h-3.5 w-3.5" />
-                          <span>Kaydet</span>
+                          <span>{t('actionSave')}</span>
                         </>
                       )}
                     </button>
@@ -1516,7 +1526,7 @@ export const CameraScannerView: React.FC = () => {
                   disabled={!refineQuery.trim() || isRefining}
                   className="ease-comflu h-11 min-h-[44px] shrink-0 rounded-xl bg-[#2563EB] px-4 text-xs font-semibold text-white transition-all hover:bg-[#3B82F6] active:scale-[0.96] disabled:opacity-40"
                 >
-                  {isRefining ? '...' : 'Karşılaştır'}
+                  {isRefining ? '...' : t('scannerCompareBtn')}
                 </button>
               </form>
 
@@ -1531,7 +1541,7 @@ export const CameraScannerView: React.FC = () => {
                       : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
                   }`}
                 >
-                  Tam Eşleşme ({result.offers.length})
+                  {t('scannerExactMatch', { count: result.offers.length })}
                 </button>
                 <button
                   type="button"
@@ -1543,7 +1553,7 @@ export const CameraScannerView: React.FC = () => {
                   }`}
                 >
                   <Tag className="h-3.5 w-3.5" />
-                  <span>Benzerleri ({result.alternatives.length})</span>
+                  <span>{t('scannerSimilarMatch', { count: result.alternatives.length })}</span>
                 </button>
               </div>
 
@@ -1692,8 +1702,7 @@ export const CameraScannerView: React.FC = () => {
 
               {/* Mandatory Transparency Disclaimer */}
               <p className="rounded-xl border border-black/[0.06] bg-[#F5F5F7] px-3 py-2.5 text-center text-[10px] leading-relaxed text-[#52525B] dark:border-white/[0.07] dark:bg-white/[0.02] dark:text-[#9CA3AF]">
-                Fiyat ve stok bilgileri bilgilendirme amaçlıdır. Comflu doğrudan ürün satışı yapmaz
-                ve kullanıcıları doğrulanmış üçüncü taraf mağazalara yönlendirir.
+                {t('bagDisclaimer')}
               </p>
             </div>
 
@@ -1705,7 +1714,7 @@ export const CameraScannerView: React.FC = () => {
                 className="ease-comflu flex h-11 min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-black/[0.1] bg-white text-xs font-semibold text-[#0B0B0F] transition-all hover:bg-black/[0.04] active:scale-[0.97] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/[0.1]"
               >
                 <Camera className="h-4 w-4 text-[#2563EB] dark:text-[#60A5FA]" />
-                <span>Başka Ürün veya Link Tara</span>
+                <span>{t('scannerScanAnother')}</span>
               </button>
             </div>
           </div>

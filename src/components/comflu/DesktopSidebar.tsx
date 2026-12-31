@@ -11,10 +11,13 @@ import {
   RefreshCw,
   ScanLine,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Sun,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { useCurrency, useLocale } from '../../context/LocaleContext';
+import { localizeCategory } from '../../i18n/translations';
 import { CategoryFilter } from '../../types/commerce';
 import { ComfluLogo } from './ComfluLogo';
 
@@ -26,13 +29,7 @@ interface DesktopSidebarProps {
 
 const SILKY_EASE = [0.22, 1, 0.36, 1] as const;
 
-const ACCORDION_CATEGORIES: Array<{ id: CategoryFilter; label: string }> = [
-  { id: 'All', label: 'Tümü' },
-  { id: 'Tech', label: 'Teknoloji' },
-  { id: 'Fashion', label: 'Moda' },
-  { id: 'Gadgets', label: 'Ev & Yaşam' },
-  { id: 'Beauty', label: 'Güzellik' },
-];
+const ACCORDION_CATEGORY_IDS: CategoryFilter[] = ['All', 'Tech', 'Fashion', 'Gadgets', 'Beauty'];
 
 export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   expanded,
@@ -51,14 +48,19 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     openWaitlistModal,
   } = useComflu();
 
+  const { countryCode, language, isRTL, settingsOpen, setSettingsOpen, t } = useLocale();
+  const { currencyMeta } = useCurrency();
+
   const [discoverOpen, setDiscoverOpen] = useState(true);
 
   const isDark = state.theme === 'dark';
-  const isFeedActive = state.activeTab === 'reels' && !state.howToUseOpen;
+  const isFeedActive = state.activeTab === 'reels' && !state.howToUseOpen && !settingsOpen;
+  const compactLocaleBadge = `${countryCode} · ${currencyMeta.symbol}`;
 
   return (
     <motion.aside
-      aria-label="Yan navigasyon"
+      aria-label={t('navDiscover')}
+      dir={isRTL ? 'rtl' : 'ltr'}
       animate={{ width: expanded ? 252 : 76 }}
       transition={{ duration: 0.32, ease: SILKY_EASE }}
       className="fixed bottom-4 left-4 top-4 z-40 hidden flex-col justify-between overflow-hidden rounded-3xl border border-black/[0.08] bg-white/90 p-3 text-[#0B0B0F] shadow-[0_20px_50px_rgba(15,23,42,0.08)] backdrop-blur-xl transition-colors duration-250 dark:border-white/[0.09] dark:bg-[#0F1014]/88 dark:text-white dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] md:flex"
@@ -79,15 +81,15 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               variant={expanded ? 'horizontal' : 'mark'}
               size="md"
               withBadge
-              subtitle={expanded ? 'Videoda gör, yakala' : undefined}
+              subtitle={expanded ? t('brandTagline') : undefined}
             />
           </button>
 
           <button
             type="button"
             onClick={onToggleExpanded}
-            aria-label={expanded ? 'Kenar çubuğunu daralt' : 'Kenar çubuğunu genişlet'}
-            title={expanded ? 'Daralt' : 'Genişlet'}
+            aria-label={expanded ? t('sidebarCollapse') : t('sidebarExpand')}
+            title={expanded ? t('sidebarCollapse') : t('sidebarExpand')}
             className="flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-black/[0.08] bg-black/[0.03] text-[#52525B] transition-all ease-comflu hover:border-black/20 hover:text-[#0B0B0F] active:scale-[0.96] dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-[#9CA3AF] dark:hover:border-white/20 dark:hover:text-white"
           >
             {expanded ? (
@@ -100,7 +102,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
         {/* Navigation Stack */}
         <nav className="space-y-1.5 pt-2">
-          {/* Keşfet + Animated Accordion */}
+          {/* Discover + Animated Accordion */}
           <div>
             <button
               type="button"
@@ -110,7 +112,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   setDiscoverOpen((prev) => !prev);
                 }
               }}
-              title="Keşfet"
+              title={t('navDiscover')}
               className={`group flex h-11 w-full touch-manipulation items-center rounded-2xl px-3 text-xs font-semibold transition-all duration-200 ease-comflu active:scale-[0.96] ${
                 expanded ? 'justify-between' : 'justify-center'
               } ${
@@ -125,7 +127,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                     isFeedActive ? 'text-[#2563EB] dark:text-[#3B82F6]' : ''
                   }`}
                 />
-                {expanded && <span>Keşfet</span>}
+                {expanded && <span>{t('navDiscover')}</span>}
               </span>
               {expanded && (
                 <ChevronDown
@@ -146,15 +148,15 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   className="overflow-hidden"
                 >
                   <div className="mt-1 space-y-0.5 pl-4 pr-1 pt-0.5">
-                    {ACCORDION_CATEGORIES.map((cat) => {
-                      const selected = isFeedActive && state.activeCategory === cat.id;
+                    {ACCORDION_CATEGORY_IDS.map((catId) => {
+                      const selected = isFeedActive && state.activeCategory === catId;
                       return (
                         <button
-                          key={cat.id}
+                          key={catId}
                           type="button"
                           onClick={() => {
                             setActiveTab('reels');
-                            setActiveCategory(cat.id);
+                            setActiveCategory(catId);
                           }}
                           className={`flex h-9 w-full items-center justify-between rounded-xl px-3 text-xs font-medium transition-all duration-200 ease-comflu active:scale-[0.97] ${
                             selected
@@ -162,7 +164,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                               : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:bg-white/[0.04] dark:hover:text-white'
                           }`}
                         >
-                          <span>{cat.label}</span>
+                          <span>{localizeCategory(language, catId)}</span>
                           {selected && (
                             <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB] shadow-[0_0_8px_#3B82F6] dark:bg-[#3B82F6]" />
                           )}
@@ -175,11 +177,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             </AnimatePresence>
           </div>
 
-          {/* Tara (Visual Scan) */}
+          {/* Visual Scan */}
           <button
             type="button"
             onClick={() => setActiveTab('camera')}
-            title="Görsel Tara"
+            title={t('navVisualScan')}
             className={`flex h-11 w-full touch-manipulation items-center rounded-2xl px-3 text-xs font-semibold transition-all duration-200 ease-comflu active:scale-[0.96] ${
               expanded ? 'gap-3' : 'justify-center'
             } ${
@@ -193,14 +195,14 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 state.activeTab === 'camera' ? 'text-[#2563EB] dark:text-[#3B82F6]' : ''
               }`}
             />
-            {expanded && <span>Tara</span>}
+            {expanded && <span>{t('navScan')}</span>}
           </button>
 
-          {/* Kaydedilenler */}
+          {/* Saved */}
           <button
             type="button"
             onClick={() => setActiveTab('bag')}
-            title="Kaydedilenler"
+            title={t('navSaved')}
             className={`relative flex h-11 w-full touch-manipulation items-center rounded-2xl px-3 text-xs font-semibold transition-all duration-200 ease-comflu active:scale-[0.96] ${
               expanded ? 'justify-between' : 'justify-center'
             } ${
@@ -215,7 +217,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   state.activeTab === 'bag' ? 'text-[#059669] dark:text-[#10B981]' : ''
                 }`}
               />
-              {expanded && <span>Kaydedilenler</span>}
+              {expanded && <span>{t('navSaved')}</span>}
             </span>
             {bagCount > 0 && (
               <span
@@ -228,11 +230,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             )}
           </button>
 
-          {/* Nasıl Kullanılır */}
+          {/* How It Works */}
           <button
             type="button"
             onClick={() => setHowToUseOpen(true, 'howto')}
-            title="Nasıl Kullanılır?"
+            title={t('navHowToUse')}
             className={`flex h-11 w-full touch-manipulation items-center rounded-2xl px-3 text-xs font-semibold transition-all duration-200 ease-comflu active:scale-[0.96] ${
               expanded ? 'gap-3' : 'justify-center'
             } ${
@@ -242,14 +244,14 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             }`}
           >
             <HelpCircle className="h-[18px] w-[18px] shrink-0" />
-            {expanded && <span>Nasıl Kullanılır</span>}
+            {expanded && <span className="truncate">{t('navHowToUse')}</span>}
           </button>
 
           {/* Creator Studio */}
           <button
             type="button"
             onClick={() => setActiveTab('post')}
-            title="Creator Studio"
+            title={t('navCreatorStudio')}
             className={`flex h-11 w-full touch-manipulation items-center rounded-2xl px-3 text-xs font-semibold transition-all duration-200 ease-comflu active:scale-[0.96] ${
               expanded ? 'gap-3' : 'justify-center'
             } ${
@@ -259,7 +261,31 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             }`}
           >
             <Clapperboard className="h-[18px] w-[18px] shrink-0" />
-            {expanded && <span>Creator Studio</span>}
+            {expanded && <span className="truncate">{t('navCreatorStudio')}</span>}
+          </button>
+
+          {/* Settings (Region · Language · Currency) */}
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title={`${t('navSettings')} (${compactLocaleBadge})`}
+            className={`flex h-11 w-full touch-manipulation items-center rounded-2xl px-3 text-xs font-semibold transition-all duration-200 ease-comflu active:scale-[0.96] ${
+              expanded ? 'justify-between' : 'justify-center'
+            } ${
+              settingsOpen
+                ? 'border border-[#2563EB]/25 bg-[#2563EB]/10 text-[#2563EB] dark:border-blue-500/35 dark:bg-[#2563EB]/20 dark:text-white'
+                : 'border border-transparent text-[#52525B] hover:bg-black/[0.04] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:bg-white/[0.05] dark:hover:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <SlidersHorizontal className="h-[18px] w-[18px] shrink-0" />
+              {expanded && <span>{t('navSettings')}</span>}
+            </span>
+            {expanded && (
+              <span className="shrink-0 rounded-lg border border-black/[0.08] bg-[#F5F5F7] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0B0B0F] dark:border-white/[0.1] dark:bg-white/[0.07] dark:text-white/90">
+                {compactLocaleBadge}
+              </span>
+            )}
           </button>
         </nav>
       </div>
@@ -270,8 +296,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         <button
           type="button"
           onClick={toggleTheme}
-          aria-label={isDark ? 'Açık temaya geç' : 'Koyu temaya geç'}
-          title={isDark ? 'Açık Tema' : 'Koyu Tema'}
+          aria-label={isDark ? t('themeLight') : t('themeDark')}
+          title={isDark ? t('themeDark') : t('themeLight')}
           className={`flex h-10 w-full touch-manipulation items-center rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3 text-xs font-semibold text-[#0B0B0F] transition-all duration-250 ease-comflu hover:border-black/20 active:scale-[0.96] dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-white dark:hover:border-white/20 ${
             expanded ? 'justify-between' : 'justify-center'
           }`}
@@ -290,7 +316,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 <Sun className="h-4 w-4 text-amber-500" />
               )}
             </motion.span>
-            {expanded && <span>{isDark ? 'Koyu Tema' : 'Açık Tema'}</span>}
+            {expanded && <span>{isDark ? t('themeDark') : t('themeLight')}</span>}
           </span>
 
           {expanded && (
@@ -313,7 +339,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           type="button"
           onClick={() => void syncFeed()}
           disabled={isSyncingFeed}
-          title="Yeni Videoları Eşitle"
+          title={t('navRefreshFeed')}
           className={`flex h-10 w-full touch-manipulation items-center rounded-2xl border border-black/[0.08] bg-transparent px-3 text-xs font-semibold text-[#52525B] transition-all ease-comflu hover:border-black/20 hover:text-[#0B0B0F] active:scale-[0.96] disabled:opacity-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-[#9CA3AF] dark:hover:border-white/20 dark:hover:text-white ${
             expanded ? 'gap-2.5' : 'justify-center'
           }`}
@@ -325,16 +351,16 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           />
           {expanded && (
             <span className="truncate">
-              {isSyncingFeed ? 'Eşitleniyor...' : 'Akışı Yenile'}
+              {isSyncingFeed ? t('navSyncing') : t('navRefreshFeed')}
             </span>
           )}
         </button>
 
-        {/* Early Access CTA (replaces removed Apple User slot) */}
+        {/* Early Access CTA */}
         <button
           type="button"
-          onClick={() => openWaitlistModal('Erken Erişim')}
-          title="Erken Erişime Katıl"
+          onClick={() => openWaitlistModal(t('navEarlyAccess'))}
+          title={t('navEarlyAccess')}
           className={`btn-sheen flex h-12 w-full touch-manipulation items-center rounded-2xl border border-[#2563EB]/25 bg-[#2563EB]/10 px-2.5 text-left transition-all ease-comflu hover:border-[#2563EB]/45 hover:bg-[#2563EB]/15 active:scale-[0.96] dark:border-[#3B82F6]/30 dark:bg-[#2563EB]/18 dark:hover:bg-[#2563EB]/25 ${
             expanded ? 'gap-2.5' : 'justify-center'
           }`}
@@ -345,10 +371,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           {expanded && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-bold text-[#0B0B0F] dark:text-white">
-                Erken Erişim
+                {t('navEarlyAccess')}
               </p>
               <p className="truncate text-[10px] text-[#52525B] dark:text-[#9CA3AF]">
-                Öncelikli davet al
+                {t('navEarlyAccessSub')}
               </p>
             </div>
           )}
@@ -361,21 +387,21 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               onClick={() => setHowToUseOpen(true, 'about')}
               className="whitespace-nowrap transition-colors hover:text-[#0B0B0F] dark:hover:text-white"
             >
-              Biz Kimiz?
+              {t('navAboutUs')}
             </button>
             <button
               type="button"
               onClick={() => onOpenDocument('privacy')}
               className="whitespace-nowrap transition-colors hover:text-[#0B0B0F] dark:hover:text-white"
             >
-              Gizlilik Politikası
+              {t('navPrivacy')}
             </button>
             <button
               type="button"
               onClick={() => onOpenDocument('terms')}
               className="whitespace-nowrap transition-colors hover:text-[#0B0B0F] dark:hover:text-white"
             >
-              Koşullar
+              {t('navTerms')}
             </button>
           </div>
         )}

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, PlusCircle, Shuffle, Sparkles } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { useLocale } from '../../context/LocaleContext';
+import { localizeCategory } from '../../i18n/translations';
 import { CategoryFilter, VideoPost } from '../../types/commerce';
 import {
   isYouTubeVideoBroken,
@@ -12,13 +14,7 @@ import { DesktopPricePanel } from './DesktopPricePanel';
 
 const END_SLIDE_KEY = '__comflu_end_of_feed__';
 
-const QUICK_CATEGORIES: Array<{ id: CategoryFilter; label: string }> = [
-  { id: 'All', label: 'Tümü' },
-  { id: 'Tech', label: 'Teknoloji' },
-  { id: 'Fashion', label: 'Moda' },
-  { id: 'Beauty', label: 'Güzellik' },
-  { id: 'Gadgets', label: 'Ev & Yaşam' },
-];
+const QUICK_CATEGORY_IDS: CategoryFilter[] = ['All', 'Tech', 'Fashion', 'Beauty', 'Gadgets'];
 
 interface FeedSlideEntry {
   instanceKey: string;
@@ -47,6 +43,7 @@ export const VideoFeedStage: React.FC = () => {
     setActiveVideo,
     setActiveTab,
   } = useComflu();
+  const { language, isRTL, settingsOpen, t } = useLocale();
 
   const [brokenYtIds, setBrokenYtIds] = useState<string[]>([]);
   const [isMuted, setIsMuted] = useState(true);
@@ -219,6 +216,7 @@ export const VideoFeedStage: React.FC = () => {
         state.introModalOpen ||
         state.aboutModalOpen ||
         state.waitlistModal.open ||
+        settingsOpen ||
         totalSnapCount <= 1
       ) {
         return;
@@ -248,6 +246,7 @@ export const VideoFeedStage: React.FC = () => {
       state.introModalOpen,
       state.aboutModalOpen,
       state.waitlistModal.open,
+      settingsOpen,
       totalSnapCount,
       activeSlideIndex,
       scrollToSlideIndex,
@@ -265,7 +264,8 @@ export const VideoFeedStage: React.FC = () => {
         state.howToUseOpen ||
         state.introModalOpen ||
         state.aboutModalOpen ||
-        state.waitlistModal.open
+        state.waitlistModal.open ||
+        settingsOpen
       ) {
         return;
       }
@@ -289,6 +289,7 @@ export const VideoFeedStage: React.FC = () => {
     state.introModalOpen,
     state.aboutModalOpen,
     state.waitlistModal.open,
+    settingsOpen,
   ]);
 
   return (
@@ -296,16 +297,19 @@ export const VideoFeedStage: React.FC = () => {
       {/* Centered Pure Instagram Reels Vertical Scroll-Snap Stage (strictly 100dvh, zero center clutter) */}
       <div className="relative h-[100dvh] min-h-[100dvh] w-full max-w-[520px] shrink-0 overflow-hidden">
         {baseVideos.length === 0 ? (
-          <div className="flex h-[100dvh] min-h-[100dvh] w-full items-center justify-center p-6 pt-28 pb-24">
+          <div
+            dir={isRTL ? 'rtl' : 'ltr'}
+            className="flex h-[100dvh] min-h-[100dvh] w-full items-center justify-center p-6 pt-28 pb-24"
+          >
             <div className="w-full max-w-sm rounded-3xl border border-black/[0.08] bg-white p-6 text-center shadow-[0_20px_50px_rgba(15,23,42,0.1)] dark:border-white/[0.09] dark:bg-[#111216] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2563EB]/12 text-[#2563EB] dark:bg-[#2563EB]/20 dark:text-[#3B82F6]">
                 <Sparkles className="h-5 w-5" />
               </div>
               <h2 className="mt-3 font-display text-base font-bold text-[#0B0B0F] dark:text-white">
-                Bu kategoride henüz video yok
+                {t('emptyCategoryTitle')}
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-                Tüm videoları keşfet veya İçerik Stüdyosu üzerinden yeni Shorts ekle.
+                {t('emptyCategoryDesc')}
               </p>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 <button
@@ -313,7 +317,7 @@ export const VideoFeedStage: React.FC = () => {
                   onClick={() => setActiveCategory('All')}
                   className="h-10 flex-1 touch-manipulation rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-3 text-xs font-semibold text-[#0B0B0F] transition-all ease-comflu hover:bg-black/[0.06] active:scale-[0.96] dark:border-white/[0.12] dark:bg-white/[0.04] dark:text-white dark:hover:bg-white/[0.08]"
                 >
-                  Tüm Videolar
+                  {t('allVideos')}
                 </button>
                 <button
                   type="button"
@@ -321,7 +325,7 @@ export const VideoFeedStage: React.FC = () => {
                   className="flex h-10 flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-[#0B0B0F] px-3 text-xs font-semibold text-white transition-all ease-comflu hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-zinc-100"
                 >
                   <PlusCircle className="h-3.5 w-3.5" />
-                  <span>İçerik Stüdyosu</span>
+                  <span>{t('studioTitle')}</span>
                 </button>
               </div>
             </div>
@@ -371,17 +375,19 @@ export const VideoFeedStage: React.FC = () => {
               }}
               className="relative flex h-[100dvh] min-h-[100dvh] w-full shrink-0 snap-start snap-always items-center justify-center overflow-hidden p-6 pt-24 pb-28"
             >
-              <div className="w-full max-w-sm rounded-[28px] border border-black/[0.08] bg-white/95 p-6 text-center shadow-[0_24px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl dark:border-white/[0.1] dark:bg-[#111216]/95 dark:shadow-[0_28px_72px_rgba(0,0,0,0.75)]">
+              <div
+                dir={isRTL ? 'rtl' : 'ltr'}
+                className="w-full max-w-sm rounded-[28px] border border-black/[0.08] bg-white/95 p-6 text-center shadow-[0_24px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl dark:border-white/[0.1] dark:bg-[#111216]/95 dark:shadow-[0_28px_72px_rgba(0,0,0,0.75)]"
+              >
                 <div className="mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-[#059669]/12 text-[#059669] dark:bg-emerald-500/15 dark:text-emerald-400">
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
 
                 <h2 className="mt-4 font-display text-lg font-bold tracking-[-0.02em] text-[#0B0B0F] dark:text-white">
-                  Tüm videoları inceledin
+                  {t('endOfFeedTitle')}
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-                  Yeni bir Shorts ekle veya kategorileri keşfet — {slides.length} ürün videosunun
-                  tamamını gördün.
+                  {t('endOfFeedDesc', { count: slides.length })}
                 </p>
 
                 <div className="mt-5 flex flex-col gap-2.5">
@@ -391,7 +397,7 @@ export const VideoFeedStage: React.FC = () => {
                     className="btn-sheen ease-comflu flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#0B1226] px-4 text-xs font-semibold text-white shadow-[0_10px_26px_rgba(11,18,38,0.2)] transition-all hover:bg-[#2563EB] active:scale-[0.97] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
                   >
                     <Shuffle className="h-4 w-4" />
-                    <span>Karıştır &amp; Baştan İzle</span>
+                    <span>{t('shuffleRestart')}</span>
                   </button>
 
                   <button
@@ -400,34 +406,34 @@ export const VideoFeedStage: React.FC = () => {
                     className="ease-comflu flex h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-2xl border border-black/[0.1] bg-[#F5F5F7] px-4 text-xs font-semibold text-[#0B0B0F] transition-all hover:bg-black/[0.06] active:scale-[0.97] dark:border-white/[0.12] dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/[0.1]"
                   >
                     <PlusCircle className="h-4 w-4 text-[#2563EB] dark:text-[#60A5FA]" />
-                    <span>Yeni Shorts Ekle</span>
+                    <span>{t('addNewShorts')}</span>
                   </button>
                 </div>
 
                 {/* Quick Category Explorer */}
                 <div className="mt-5 border-t border-black/[0.07] pt-4 dark:border-white/[0.08]">
                   <p className="mb-2.5 text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
-                    Kategorileri Keşfet
+                    {t('exploreCategories')}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    {QUICK_CATEGORIES.map((cat) => (
+                    {QUICK_CATEGORY_IDS.map((catId) => (
                       <button
-                        key={cat.id}
+                        key={catId}
                         type="button"
                         onClick={() => {
                           setShuffleSeed(0);
-                          setActiveCategory(cat.id);
+                          setActiveCategory(catId);
                           if (containerRef.current) {
                             containerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
                           }
                         }}
                         className={`ease-comflu rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition-all active:scale-[0.96] ${
-                          state.activeCategory === cat.id
+                          state.activeCategory === catId
                             ? 'bg-[#2563EB] text-white'
                             : 'bg-[#F5F5F7] text-[#52525B] hover:text-[#0B0B0F] dark:bg-white/[0.05] dark:text-[#9CA3AF] dark:hover:text-white'
                         }`}
                       >
-                        {cat.label}
+                        {localizeCategory(language, catId)}
                       </button>
                     ))}
                   </div>

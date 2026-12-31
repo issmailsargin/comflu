@@ -16,6 +16,8 @@ import { LegalReaderModal } from './components/comflu/LegalReaderModal';
 import { HowToUseModal } from './components/comflu/HowToUseModal';
 import { ErrorBoundary } from './components/comflu/ErrorBoundary';
 import { AdminAutomationView } from './components/comflu/AdminAutomationView';
+import { LocaleProvider } from './context/LocaleContext';
+import { SettingsModal } from './components/comflu/SettingsModal';
 
 const ComfluAppShell: React.FC = () => {
   const { state } = useComflu();
@@ -63,12 +65,13 @@ const ComfluAppShell: React.FC = () => {
       {/* Mobile Liquid Glass Floating Bottom Dock */}
       <BottomNav />
 
-      {/* Portaled Modals, Sheets, Auto-Launch Guide + Privacy & Toast Feedback (all outside Reels DOM tree) */}
+      {/* Portaled Modals, Sheets, Settings, Auto-Launch Guide + Privacy & Toast Feedback (all outside Reels DOM tree) */}
       <CommentsSheet />
       <ComfluIntroModal />
       <AboutUsModal onOpenDocument={setLegalDoc} />
       <WaitlistModal />
       <HowToUseModal />
+      <SettingsModal />
       <ToastStack />
 
       {/* Full Legal Document Reader */}
@@ -96,9 +99,11 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <ComfluProvider>
-        <ComfluAppShell />
-      </ComfluProvider>
+      <LocaleProvider>
+        <ComfluProvider>
+          <ComfluAppShell />
+        </ComfluProvider>
+      </LocaleProvider>
     </ErrorBoundary>
   );
 }

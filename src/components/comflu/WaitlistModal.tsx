@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Loader2, Mail, RotateCcw, X } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { useLocale } from '../../context/LocaleContext';
 import { ComfluLogo } from './ComfluLogo';
 
 export const WAITLIST_EMAIL = 'contact.comflu@gmail.com';
@@ -13,6 +14,7 @@ type WaitlistRole = 'Alıcı' | 'İçerik Üretici' | 'Marka & Yatırımcı';
 
 export const WaitlistModal: React.FC = () => {
   const { state, closeWaitlistModal, pushToast } = useComflu();
+  const { t, isRTL } = useLocale();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<WaitlistRole>('Alıcı');
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +32,14 @@ export const WaitlistModal: React.FC = () => {
 
   if (!state.waitlistModal.open || typeof document === 'undefined') return null;
 
+  const roleOptions: Array<{ value: WaitlistRole; label: string }> = [
+    { value: 'Alıcı', label: t('roleBuyer') },
+    { value: 'İçerik Üretici', label: t('roleCreator') },
+    { value: 'Marka & Yatırımcı', label: t('roleBrand') },
+  ];
+  const selectedRoleLabel =
+    roleOptions.find((opt) => opt.value === role)?.label || role;
+
   const emailTrimmed = email.trim().toLowerCase();
   const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed);
 
@@ -43,7 +53,7 @@ export const WaitlistModal: React.FC = () => {
     if (isSubmitting) return;
 
     if (!isValidEmail) {
-      setError('Lütfen geçerli bir e-posta adresi girin.');
+      setError(t('emailInvalid'));
       return;
     }
 
@@ -79,7 +89,7 @@ export const WaitlistModal: React.FC = () => {
       }
 
       if (!response.ok || !data?.success) {
-        throw new Error(data?.message || 'Web3Forms gönderimi başarısız oldu.');
+        throw new Error(data?.message || 'Web3Forms error');
       }
 
       // Persist confirmed submission locally as a record
@@ -102,11 +112,7 @@ export const WaitlistModal: React.FC = () => {
 
       setSubmittedEmail(emailTrimmed);
       setEmail('');
-      pushToast(
-        'Erken erişim talebin iletildi!',
-        'Davetin hazır olduğunda e-posta adresine haber vereceğiz.',
-        'emerald'
-      );
+      pushToast(t('waitlistSuccessTitle'), emailTrimmed, 'emerald');
     } catch (err) {
       const isTimeout = err instanceof DOMException && err.name === 'AbortError';
       setError(
@@ -124,7 +130,7 @@ export const WaitlistModal: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Erken Erişime Katıl"
+      aria-label={t('joinEarlyAccess')}
       className="fixed inset-0 z-[10010] flex items-end justify-center p-0 sm:items-center sm:p-4"
     >
       <div
@@ -133,15 +139,16 @@ export const WaitlistModal: React.FC = () => {
       />
 
       <div
+        dir={isRTL ? 'rtl' : 'ltr'}
         onClick={(e) => e.stopPropagation()}
         className="animate-modal-spring relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] border border-black/[0.08] bg-white pb-[env(safe-area-inset-bottom)] text-[#0B0B0F] shadow-[0_28px_80px_rgba(15,23,42,0.22)] transition-colors duration-250 dark:border-white/[0.1] dark:bg-[#111216] dark:text-white dark:shadow-[0_32px_90px_rgba(0,0,0,0.75)] sm:rounded-[28px]"
       >
         <div className="flex items-center justify-between border-b border-black/[0.07] px-6 py-4 dark:border-white/[0.08]">
-          <ComfluLogo variant="horizontal" size="sm" withBadge subtitle="Erken Erişim" />
+          <ComfluLogo variant="horizontal" size="sm" withBadge subtitle={t('navEarlyAccess')} />
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Erken erişim penceresini kapat"
+            aria-label={t('closeLabel')}
             className="ease-comflu flex h-10 w-10 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-black/[0.08] bg-black/[0.04] text-[#52525B] transition-all hover:bg-black/[0.08] hover:text-[#0B0B0F] active:scale-[0.96] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white/70 dark:hover:bg-white/[0.12] dark:hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -166,15 +173,16 @@ export const WaitlistModal: React.FC = () => {
                 </svg>
               </div>
               <h3 className="mt-4 font-display text-xl font-bold tracking-[-0.02em] text-[#0B0B0F] dark:text-white">
-                Erken erişim listesine eklendin!
+                {t('waitlistSuccessTitle')}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
                 <span className="font-semibold text-[#0B0B0F] dark:text-white">
                   {submittedEmail}
                 </span>{' '}
-                adresi{' '}
-                <span className="font-semibold text-[#0B0B0F] dark:text-white">{role}</span>{' '}
-                profiliyle öncelikli davet listemize iletildi.
+                ·{' '}
+                <span className="font-semibold text-[#0B0B0F] dark:text-white">
+                  {selectedRoleLabel}
+                </span>
               </p>
               <button
                 type="button"
@@ -184,42 +192,39 @@ export const WaitlistModal: React.FC = () => {
                 }}
                 className="btn-sheen ease-comflu mt-6 w-full rounded-2xl bg-[#0B1226] py-3 text-sm font-semibold text-white transition-all hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
               >
-                Comflu&apos;ya Dön
+                {t('waitlistReturn')}
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <h3 className="font-display text-xl font-bold tracking-[-0.03em] text-[#0B0B0F] dark:text-white">
-                  Erken Erişime Katıl
+                  {t('joinEarlyAccess')}
                 </h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-                  iOS ve Android uygulamaları, anlık USD fiyat düşüş alarmları ve İçerik Stüdyosu
-                  özellikleri için öncelikli davet al.
+                  {t('waitlistDesc')}
                 </p>
               </div>
 
               <div>
                 <label className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#52525B] uppercase dark:text-[#9CA3AF]">
-                  Katılım Profili
+                  {t('waitlistProfile')}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {(['Alıcı', 'İçerik Üretici', 'Marka & Yatırımcı'] as WaitlistRole[]).map(
-                    (option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => setRole(option)}
-                        className={`ease-comflu rounded-xl border px-2 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
-                          role === option
-                            ? 'border-[#0B1226] bg-[#0B1226] text-white dark:border-white dark:bg-white dark:text-[#070709]'
-                            : 'border-black/[0.08] bg-[#F5F5F7] text-[#52525B] hover:text-[#0B0B0F] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white/75 dark:hover:bg-white/[0.09]'
-                        }`}
-                      >
-                        {option}
-                      </button>
-                    )
-                  )}
+                  {roleOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setRole(option.value)}
+                      className={`ease-comflu rounded-xl border px-2 py-2 text-[11px] font-semibold transition-all active:scale-[0.96] ${
+                        role === option.value
+                          ? 'border-[#0B1226] bg-[#0B1226] text-white dark:border-white dark:bg-white dark:text-[#070709]'
+                          : 'border-black/[0.08] bg-[#F5F5F7] text-[#52525B] hover:text-[#0B0B0F] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white/75 dark:hover:bg-white/[0.09]'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -228,7 +233,7 @@ export const WaitlistModal: React.FC = () => {
                   htmlFor="waitlist-email"
                   className="mb-1.5 block text-[11px] font-semibold tracking-wide text-[#52525B] uppercase dark:text-[#9CA3AF]"
                 >
-                  E-posta Adresi
+                  {t('emailAddress')}
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#52525B] dark:text-white/40" />
@@ -240,7 +245,7 @@ export const WaitlistModal: React.FC = () => {
                       setEmail(e.target.value);
                       if (error) setError(null);
                     }}
-                    placeholder="ornek@email.com"
+                    placeholder={t('emailPlaceholder')}
                     required
                     disabled={isSubmitting}
                     className="w-full rounded-xl border border-black/[0.1] bg-[#F5F5F7] py-3 pr-3.5 pl-10 text-sm text-[#0B0B0F] placeholder:text-[#71717A] focus:border-[#2563EB] focus:bg-white focus:outline-none disabled:opacity-60 dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white dark:placeholder:text-white/35 dark:focus:border-[#3B82F6] dark:focus:bg-white/[0.06]"
@@ -254,7 +259,7 @@ export const WaitlistModal: React.FC = () => {
                       className="inline-flex shrink-0 items-center gap-1 font-semibold underline"
                     >
                       <RotateCcw className="h-3 w-3" />
-                      <span>Tekrar Dene</span>
+                      <span>{t('retry')}</span>
                     </button>
                   </div>
                 )}
@@ -268,18 +273,18 @@ export const WaitlistModal: React.FC = () => {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Gönderiliyor...</span>
+                    <span>{t('submitting')}</span>
                   </>
                 ) : (
                   <>
-                    <span>Erken Erişim İste</span>
+                    <span>{t('requestEarlyAccess')}</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
               </button>
 
               <p className="text-center text-[11px] text-[#71717A] dark:text-white/40">
-                Spam yok. E-postan üçüncü taraflarla paylaşılmaz.
+                {t('noSpam')}
               </p>
             </form>
           )}

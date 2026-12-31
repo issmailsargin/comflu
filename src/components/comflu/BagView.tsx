@@ -13,18 +13,16 @@ import {
   X,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
-import {
-  canonicalizeProductTitle,
-  formatDeliveryEstimateTR,
-  formatStockStatusTR,
-  formatUpdatedTimestamp,
-  formatUSD,
-} from '../../utils/pricing';
+import { useCurrency, useLocale } from '../../context/LocaleContext';
+import { localizeDeliveryEstimate, localizeStockStatus } from '../../i18n/translations';
+import { canonicalizeProductTitle, formatUpdatedTimestamp } from '../../utils/pricing';
 import { MediaImage } from './MediaImage';
 import { AnimatedPrice } from './AnimatedPrice';
 
 export const BagView: React.FC = () => {
   const { state, removeFromBag, setActiveTab, setActiveVideo, openWaitlistModal } = useComflu();
+  const { language, isRTL, t } = useLocale();
+  const { currency } = useCurrency();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -45,27 +43,25 @@ export const BagView: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Kaydedilenler"
+      aria-label={t('navSaved')}
       className="animate-fade-in fixed inset-0 z-[9999] flex items-end justify-center sm:items-center sm:p-4"
     >
       {/* Clean translucent backdrop without backdrop-filter over active video */}
-      <div
-        onClick={() => setActiveTab('reels')}
-        className="fixed inset-0 bg-black/65"
-      />
+      <div onClick={() => setActiveTab('reels')} className="fixed inset-0 bg-black/65" />
 
       <div
+        dir={isRTL ? 'rtl' : 'ltr'}
         onClick={(e) => e.stopPropagation()}
         className="animate-modal-spring relative z-10 flex h-[88dvh] max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-[28px] border border-black/[0.08] bg-white pb-[env(safe-area-inset-bottom)] text-[#0B0B0F] shadow-[0_28px_80px_rgba(15,23,42,0.22)] transition-colors duration-250 dark:border-white/[0.1] dark:bg-[#111216] dark:text-white dark:shadow-[0_28px_90px_rgba(0,0,0,0.75)] sm:rounded-[28px]"
       >
-        {/* Clean Balanced Header — no stray grab-handle or overlapping dividers */}
+        {/* Clean Balanced Header */}
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-black/[0.07] bg-white px-5 py-4 dark:border-white/[0.08] dark:bg-[#111216] sm:px-7">
           <div className="min-w-0">
             <h1 className="font-display text-lg font-bold tracking-[-0.03em] text-[#0B0B0F] dark:text-white">
-              Kaydedilenler
+              {t('navSaved')}
             </h1>
             <p className="text-xs text-[#52525B] dark:text-[#9CA3AF]">
-              Kaydettiğin ürün eşleşmeleri ve tahmini toplam fiyat (USD)
+              {t('bagSubtitle', { currency })}
             </p>
           </div>
 
@@ -73,7 +69,7 @@ export const BagView: React.FC = () => {
             {state.bag.length > 0 ? (
               <div className="text-right">
                 <span className="block text-[11px] font-medium text-[#52525B] dark:text-[#9CA3AF]">
-                  Tahmini Toplam ({state.bag.length} ürün)
+                  {t('estimatedTotal', { count: state.bag.length })}
                 </span>
                 <AnimatedPrice
                   value={estimatedTotalUSD}
@@ -83,17 +79,17 @@ export const BagView: React.FC = () => {
             ) : (
               <button
                 type="button"
-                onClick={() => openWaitlistModal('Fiyat Düşüş Alarmı')}
+                onClick={() => openWaitlistModal(t('priceAlert'))}
                 className="ease-comflu hidden touch-manipulation items-center gap-1.5 rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3 py-2 text-xs font-semibold text-[#0B0B0F] transition-all hover:bg-black/[0.06] active:scale-[0.96] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white/85 dark:hover:bg-white/[0.09] sm:inline-flex"
               >
                 <Bell className="h-3.5 w-3.5 text-[#059669] dark:text-emerald-400" />
-                <span>Fiyat Alarmı</span>
+                <span>{t('priceAlert')}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setActiveTab('reels')}
-              aria-label="Kaydedilenleri kapat"
+              aria-label={t('closeLabel')}
               className="ease-comflu flex h-10 w-10 min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-full border border-black/[0.08] bg-black/[0.04] text-[#52525B] transition-all hover:bg-black/[0.08] hover:text-[#0B0B0F] active:scale-[0.96] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white/75 dark:hover:bg-white/[0.12] dark:hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -109,11 +105,10 @@ export const BagView: React.FC = () => {
                 <ShoppingBag className="h-7 w-7" />
               </div>
               <h2 className="mt-4 font-display text-base font-bold tracking-[-0.02em] text-[#0B0B0F] dark:text-white">
-                Kaydedilen ürün yok
+                {t('bagEmptyTitle')}
               </h2>
               <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-                Reels akışından ürün kaydet veya Görsel Tarama ile fotoğraf çekerek ABD mağazaları
-                arası en iyi USD fiyatları karşılaştır.
+                {t('bagEmptyDesc')}
               </p>
               <div className="mt-5 flex items-center gap-2.5">
                 <button
@@ -122,14 +117,14 @@ export const BagView: React.FC = () => {
                   className="btn-sheen ease-comflu flex h-11 items-center gap-2 rounded-2xl bg-[#2563EB] px-5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.35)] transition-all hover:bg-[#3B82F6] active:scale-[0.96]"
                 >
                   <ScanLine className="h-4 w-4" />
-                  <span>Görsel Tara</span>
+                  <span>{t('navVisualScan')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('reels')}
                   className="ease-comflu flex h-11 items-center gap-2 rounded-2xl border border-black/[0.1] bg-[#F5F5F7] px-5 text-xs font-semibold text-[#0B0B0F] transition-all hover:bg-black/[0.06] active:scale-[0.96] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white/90 dark:hover:bg-white/[0.1]"
                 >
-                  <span>Keşfet</span>
+                  <span>{t('navDiscover')}</span>
                 </button>
               </div>
             </div>
@@ -138,11 +133,11 @@ export const BagView: React.FC = () => {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {state.bag.map((item, idx) => {
                   const stockStatusRaw = item.stockStatus || 'In Stock';
-                  const stockLabel = formatStockStatusTR(stockStatusRaw);
+                  const stockLabel = localizeStockStatus(language, stockStatusRaw);
                   const trustScore = item.sellerTrustScore || 95;
                   const cleanTitle = canonicalizeProductTitle(item.productName);
                   const cleanVariant = item.variant
-                    ? item.variant.replace(/^Featured on\s+/i, 'Videoda: ')
+                    ? item.variant.replace(/^Featured on\s+/i, '')
                     : undefined;
                   const itemTotalUSD =
                     (Number(item.price) || 0) + (Number(item.shippingCost) || 0);
@@ -193,7 +188,7 @@ export const BagView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => removeFromBag(item.id)}
-                              aria-label="Ürünü kaldır"
+                              aria-label={t('studioDelete')}
                               className="ease-comflu -mr-1.5 -mt-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-[#71717A] transition-colors hover:bg-rose-500/12 hover:text-rose-600 active:scale-[0.94] dark:text-white/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -210,29 +205,30 @@ export const BagView: React.FC = () => {
                           )}
 
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                            <span className="font-mono font-bold tabular-nums text-[#0B0B0F] dark:text-white">
-                              {formatUSD(itemTotalUSD)}
-                            </span>
+                            <AnimatedPrice
+                              value={itemTotalUSD}
+                              className="font-mono font-bold tabular-nums text-[#0B0B0F] dark:text-white"
+                            />
                             <span className="text-black/20 dark:text-white/20" aria-hidden="true">
                               ·
                             </span>
                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#059669] dark:text-emerald-400">
                               <ShieldCheck className="h-3 w-3 shrink-0" />
-                              %{trustScore} Güven
+                              {trustScore}% {t('trustLabel')}
                             </span>
                             <span className="text-black/20 dark:text-white/20" aria-hidden="true">
                               ·
                             </span>
                             <span className="inline-flex items-center gap-1 truncate text-[11px] text-[#52525B] dark:text-[#9CA3AF]">
                               <Truck className="h-3 w-3 shrink-0" />
-                              {formatDeliveryEstimateTR(item.deliveryEstimate)}
+                              {localizeDeliveryEstimate(language, item.deliveryEstimate)}
                             </span>
                           </div>
 
                           <p className="mt-1 flex items-center gap-1 text-[10px] text-[#71717A] dark:text-white/45">
                             <Clock className="h-2.5 w-2.5 shrink-0" />
                             <span>
-                              Güncellendi:{' '}
+                              {t('updatedLabel')}:{' '}
                               {formatUpdatedTimestamp(item.priceUpdatedAt || item.addedAt)}
                             </span>
                           </p>
@@ -250,7 +246,7 @@ export const BagView: React.FC = () => {
                             className="ease-comflu flex h-10 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3 text-xs font-semibold text-[#0B0B0F] transition-all hover:bg-black/[0.04] active:scale-[0.96] dark:border-white/[0.1] dark:bg-white/[0.04] dark:text-white/85 dark:hover:bg-white/[0.1] dark:hover:text-white"
                           >
                             <Play className="h-3.5 w-3.5" />
-                            <span>Video</span>
+                            <span>{t('videoBtn')}</span>
                           </button>
                         )}
                         <a
@@ -259,7 +255,7 @@ export const BagView: React.FC = () => {
                           rel="noopener noreferrer"
                           className="btn-sheen ease-comflu flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0B0B0F] text-xs font-semibold text-white transition-all hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
                         >
-                          <span>{item.store} Mağazasına Git</span>
+                          <span>{t('goToStoreNamed', { store: item.store })}</span>
                           <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       </div>
@@ -270,9 +266,7 @@ export const BagView: React.FC = () => {
 
               {/* Transparency Note */}
               <p className="rounded-xl border border-black/[0.07] bg-[#F5F5F7] px-4 py-3 text-center text-[11px] leading-relaxed text-[#52525B] dark:border-white/[0.07] dark:bg-white/[0.02] dark:text-[#9CA3AF]">
-                Fiyat ve stok bilgileri ABD mağazalarından USD ($) bazında bilgilendirme amaçlı
-                sunulur. Comflu doğrudan satış yapmaz ve kullanıcıları doğrulanmış mağazalara
-                yönlendirir.
+                {t('bagDisclaimer')}
               </p>
             </div>
           )}

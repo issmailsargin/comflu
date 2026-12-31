@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { TaggedProduct, VideoPost } from '../../types/commerce';
 import { useComflu } from '../../store/ComfluContext';
+import { useLocale } from '../../context/LocaleContext';
 import {
   canonicalizeProductTitle,
   getBestOffer,
@@ -43,6 +44,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
     setDetailsSheetOpen,
     pushToast,
   } = useComflu();
+  const { t } = useLocale();
 
   const mp4VideoRef = useRef<HTMLVideoElement | null>(null);
   const arScanTimerRef = useRef<number | null>(null);
@@ -107,9 +109,9 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(shareUrl);
       }
-      pushToast('Bağlantı Kopyalandı', cleanProductName, 'brand');
+      pushToast(t('linkCopied'), cleanProductName, 'brand');
     } catch {
-      pushToast('Bağlantı Hazır', cleanProductName, 'brand');
+      pushToast(t('linkReady'), cleanProductName, 'brand');
     }
   };
 
@@ -176,7 +178,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
                 <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/50 bg-[#070709]/85 px-3 py-1 text-[11px] font-semibold text-blue-200 shadow-[0_0_24px_rgba(37,99,235,0.6)]">
                     <Sparkles className="h-3.5 w-3.5 text-[#3B82F6]" />
-                    <span>Ürün Kilitleniyor...</span>
+                    <span>{t('arLocking')}</span>
                   </span>
                 </div>
               </div>
@@ -232,7 +234,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
                 </span>
 
                 <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-white/90 transition-colors group-hover:text-white">
-                  <span>Fiyatları Gör</span>
+                  <span>{t('seePrices')}</span>
                   <ChevronUp className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5" />
                 </span>
               </button>
@@ -240,7 +242,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
           </div>
         </div>
 
-        {/* Sleek Right-Side Vertical Action Rail: Tara, Kaydet, Paylaş only */}
+        {/* Sleek Right-Side Vertical Action Rail: Scan, Save, Share only */}
         <div
           onClick={stopBubble}
           onPointerDown={stopBubble}
@@ -250,15 +252,15 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
             type="button"
             onClick={handleArScanReel}
             disabled={arScanning}
-            aria-label="Ürünü Tara"
-            title="Ürünü Tara"
+            aria-label={t('actionScan')}
+            title={t('actionScan')}
             className="group relative z-30 flex touch-manipulation flex-col items-center gap-1 transition-transform ease-comflu active:scale-[0.96] disabled:opacity-75"
           >
             <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#2563EB]/35 bg-[#2563EB]/12 text-[#2563EB] shadow-[0_6px_18px_rgba(37,99,235,0.22)] transition-all duration-200 ease-comflu group-hover:border-[#2563EB] group-hover:bg-[#2563EB] group-hover:text-white dark:border-blue-500/40 dark:bg-[#2563EB]/20 dark:text-[#60A5FA] dark:shadow-[0_0_20px_rgba(37,99,235,0.3)]">
               <ScanLine className={`h-[17px] w-[17px] ${arScanning ? 'animate-pulse' : ''}`} />
             </span>
             <span className="text-[10px] font-semibold leading-none text-[#2563EB] dark:text-[#60A5FA]">
-              Tara
+              {t('actionScan')}
             </span>
           </button>
 
@@ -266,7 +268,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
             <button
               type="button"
               onClick={handleSave}
-              aria-label={alreadyInBag ? 'Kaydedildi' : 'Kaydet'}
+              aria-label={alreadyInBag ? t('actionSavedFull') : t('actionSave')}
               className="group relative z-30 flex touch-manipulation flex-col items-center gap-1 transition-transform ease-comflu active:scale-[0.96]"
             >
               <span
@@ -285,7 +287,7 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
                     : 'text-[#52525B] dark:text-[#9CA3AF]'
                 }`}
               >
-                {alreadyInBag ? 'Kayıtlı' : 'Kaydet'}
+                {alreadyInBag ? t('actionSaved') : t('actionSave')}
               </span>
             </button>
           )}
@@ -293,14 +295,14 @@ export const VideoSlide: React.FC<VideoSlideProps> = ({
           <button
             type="button"
             onClick={handleShare}
-            aria-label="Paylaş"
+            aria-label={t('actionShare')}
             className="group relative z-30 flex touch-manipulation flex-col items-center gap-1 transition-transform ease-comflu active:scale-[0.96]"
           >
             <span className="flex h-10 w-10 items-center justify-center rounded-full border border-black/[0.09] bg-white/95 text-[#0B0B0F] shadow-md transition-all duration-200 ease-comflu group-hover:border-black/25 dark:border-white/[0.12] dark:bg-[#111216]/90 dark:text-white/90 dark:group-hover:border-white/25 dark:group-hover:text-white">
               <Share2 className="h-[17px] w-[17px]" />
             </span>
             <span className="text-[10px] font-semibold leading-none text-[#52525B] dark:text-[#9CA3AF]">
-              Paylaş
+              {t('actionShare')}
             </span>
           </button>
         </div>

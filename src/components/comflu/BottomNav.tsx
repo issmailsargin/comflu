@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { useLocale } from '../../context/LocaleContext';
 
 const SILKY_EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -22,6 +23,7 @@ export const BottomNav: React.FC = () => {
     openWaitlistModal,
     closeWaitlistModal,
   } = useComflu();
+  const { t } = useLocale();
 
   const activeKey: MobileDockKey = state.waitlistModal.open
     ? 'early'
@@ -42,7 +44,7 @@ export const BottomNav: React.FC = () => {
   }> = [
     {
       key: 'reels',
-      label: 'Keşfet',
+      label: t('navDiscover'),
       icon: <Compass className="h-[18px] w-[18px] shrink-0" />,
       onSelect: () => {
         setHowToUseOpen(false);
@@ -52,7 +54,7 @@ export const BottomNav: React.FC = () => {
     },
     {
       key: 'camera',
-      label: 'Tara',
+      label: t('navScan'),
       icon: <ScanLine className="h-[18px] w-[18px] shrink-0" />,
       onSelect: () => {
         setHowToUseOpen(false);
@@ -62,7 +64,7 @@ export const BottomNav: React.FC = () => {
     },
     {
       key: 'bag',
-      label: 'Kaydedilenler',
+      label: t('navSaved'),
       icon: <ShoppingBag className="h-[18px] w-[18px] shrink-0" />,
       badge: bagCount,
       onSelect: () => {
@@ -73,7 +75,7 @@ export const BottomNav: React.FC = () => {
     },
     {
       key: 'howto',
-      label: 'Nasıl',
+      label: t('navHowShort'),
       icon: <HelpCircle className="h-[18px] w-[18px] shrink-0" />,
       onSelect: () => {
         closeWaitlistModal();
@@ -82,11 +84,11 @@ export const BottomNav: React.FC = () => {
     },
     {
       key: 'early',
-      label: 'Erken Erişim',
+      label: t('navEarlyAccess'),
       icon: <Sparkles className="h-[18px] w-[18px] shrink-0" />,
       onSelect: () => {
         setHowToUseOpen(false);
-        openWaitlistModal('Erken Erişim');
+        openWaitlistModal(t('navEarlyAccess'));
       },
     },
   ];

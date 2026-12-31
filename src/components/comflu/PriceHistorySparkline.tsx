@@ -1,7 +1,7 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, ShieldCheck, Sparkles, TrendingDown } from 'lucide-react';
 import { PriceHistoryPoint, ProductRegion, WorthBreakdown } from '../../types/commerce';
-import { formatUSD } from '../../utils/pricing';
+import { useCurrency, useLocale } from '../../context/LocaleContext';
 import { analyzeDiscountAuthenticity } from '../../utils/regionPricing';
 
 interface PriceHistorySparklineProps {
@@ -25,6 +25,9 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
   currentLowest,
   aiComment,
 }) => {
+  const { t } = useLocale();
+  const { formatPrice } = useCurrency();
+
   const historyPoints: PriceHistoryPoint[] =
     Array.isArray(priceHistory) && priceHistory.length >= 2
       ? priceHistory
@@ -33,7 +36,7 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
           return {
             date: new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10),
             lowestPrice: val,
-            store: 'Piyasa En Düşük',
+            store: 'Market Low',
           };
         });
 
@@ -74,11 +77,17 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
   const isReal = authenticity.status === 'real_discount';
   const strokeColor = isFake ? '#F59E0B' : '#10B981';
 
+  const badgeLabel = isReal
+    ? t('discountReal')
+    : isFake
+    ? t('discountHigh')
+    : t('discountFair');
+
   const metrics = [
-    { label: 'Kalite', score: worthBreakdown.quality },
-    { label: 'Fiyat/Perf.', score: worthBreakdown.value },
-    { label: 'Memnuniyet', score: worthBreakdown.satisfaction },
-    { label: 'Trend', score: worthBreakdown.trend },
+    { label: t('metricQuality'), score: worthBreakdown.quality },
+    { label: t('metricValue'), score: worthBreakdown.value },
+    { label: t('metricSatisfaction'), score: worthBreakdown.satisfaction },
+    { label: t('metricTrend'), score: worthBreakdown.trend },
   ];
 
   return (
@@ -87,14 +96,14 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="text-[10px] font-bold tracking-wider text-[#52525B] uppercase dark:text-[#9CA3AF]">
-            Değer mi?
+            {t('worthItEyebrow')}
           </p>
           <div className="mt-0.5 flex items-baseline gap-1.5">
             <span className="font-mono text-xl font-bold text-[#0B0B0F] tabular-nums dark:text-white">
               {valueScore.toFixed(1)}
             </span>
             <span className="text-xs font-medium text-[#52525B] dark:text-[#9CA3AF]">
-              / 10 Fiyat Skoru
+              {t('priceScoreSuffix')}
             </span>
           </div>
         </div>
@@ -102,10 +111,10 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
         <div className="rounded-xl border border-[#059669]/25 bg-[#059669]/10 px-3 py-1.5 text-right dark:border-[#10B981]/30 dark:bg-[#10B981]/10">
           <p className="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669] uppercase dark:text-[#10B981]">
             <ShieldCheck className="h-3 w-3" />
-            Güven Skoru
+            {t('trustScoreEyebrow')}
           </p>
           <p className="font-mono text-sm font-bold text-[#0B0B0F] tabular-nums dark:text-white">
-            %{trustRating} Doğrulandı
+            {t('verifiedPct', { pct: trustRating })}
           </p>
         </div>
       </div>
@@ -138,12 +147,12 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
         ))}
       </div>
 
-      {/* 30-Day Price History Sparkline + Real/Fake Discount Authenticity Badge */}
+      {/* 30-Day Price History Sparkline + Discount Authenticity Badge */}
       <div className="border-t border-black/[0.07] pt-3 dark:border-white/[0.08]">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1 font-semibold text-[#0B0B0F] dark:text-white">
             <TrendingDown className="h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]" />
-            30 Günlük Fiyat Grafiği
+            {t('priceChart30d')}
           </span>
 
           <span
@@ -160,20 +169,16 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
             ) : isFake ? (
               <AlertTriangle className="h-3 w-3 shrink-0" />
             ) : null}
-            <span>{authenticity.badgeText}</span>
+            <span>{badgeLabel}</span>
           </span>
         </div>
 
-        <p className="mt-1 text-[11px] leading-snug text-[#52525B] dark:text-[#9CA3AF]">
-          {authenticity.explanation}
-        </p>
-
-        <div className="mt-2 flex items-center gap-3">
+        <div className="mt-2.5 flex items-center gap-3">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             className="h-12 w-full flex-1 overflow-visible"
             role="img"
-            aria-label="30 günlük USD fiyat grafiği"
+            aria-label={t('priceChart30d')}
           >
             <defs>
               <linearGradient id="comfluSparkGrad" x1="0" y1="0" x2="0" y2="1">
@@ -195,15 +200,15 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
 
           <div className="shrink-0 space-y-0.5 text-right font-mono text-[10px] tabular-nums">
             <p className="text-[#52525B] dark:text-[#9CA3AF]">
-              En Yüksek{' '}
+              {t('highest30d')}{' '}
               <span className="font-semibold text-[#0B0B0F] dark:text-white/85">
-                {formatUSD(maxVal)}
+                {formatPrice(maxVal)}
               </span>
             </p>
             <p className="text-[#52525B] dark:text-[#9CA3AF]">
-              30g Ort.{' '}
+              {t('avg30d')}{' '}
               <span className="font-semibold text-[#0B0B0F] dark:text-white/90">
-                {formatUSD(authenticity.avg30d)}
+                {formatPrice(authenticity.avg30d)}
               </span>
             </p>
             <p
@@ -213,14 +218,14 @@ export const PriceHistorySparkline: React.FC<PriceHistorySparklineProps> = ({
                   : 'text-[#059669] dark:text-[#10B981]'
               }
             >
-              Şimdi <span className="font-bold">{formatUSD(currentVal)}</span>
+              {t('nowPrice')} <span className="font-bold">{formatPrice(currentVal)}</span>
             </p>
           </div>
         </div>
 
         {dropFromHigh > 0 && !isFake && (
           <p className="mt-1.5 font-mono text-[10px] font-semibold text-[#059669] tabular-nums dark:text-[#10B981]">
-            30 günün zirvesine göre {formatUSD(dropFromHigh)} daha uygun
+            {t('cheaperThanPeak', { amount: formatPrice(dropFromHigh) })}
           </p>
         )}
       </div>

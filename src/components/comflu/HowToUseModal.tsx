@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { useCurrency, useLocale } from '../../context/LocaleContext';
 import { PRIVACY_POLICY_DOC, TERMS_OF_USE_DOC } from '../../data/legalTexts';
 import { ComfluLogo } from './ComfluLogo';
 import { WAITLIST_EMAIL } from './WaitlistModal';
@@ -23,122 +24,111 @@ const SILKY_EASE = [0.22, 1, 0.36, 1] as const;
 interface WalkthroughStep {
   id: number;
   eyebrow: string;
+  tabLabel: string;
   title: string;
   description: string;
 }
 
-const STEPS: WalkthroughStep[] = [
-  {
-    id: 0,
-    eyebrow: 'ADIM 01',
-    title: 'Reels Akışında Keşfet',
-    description:
-      'Dikey video akışında yukarı kaydırarak teknoloji, güzellik, moda ve ev ürünlerini gerçek kullanımda incele.',
-  },
-  {
-    id: 1,
-    eyebrow: 'ADIM 02',
-    title: 'Tek Dokunuşla Tara',
-    description:
-      'Videodaki üründe Tara butonuna veya alttaki fiyat şeridine dokun; Comflu ürünü anında eşleştirsin.',
-  },
-  {
-    id: 2,
-    eyebrow: 'ADIM 03',
-    title: 'En Uygun Doğrulanmış Fiyatı Yakala',
-    description:
-      'Amazon, Best Buy, Sephora ve Walmart gibi güvenilir ABD mağazalarını USD ($) bazında karşılaştır.',
-  },
-];
+const StepPreviewDiscovery: React.FC = () => {
+  const { t } = useLocale();
+  const { currency, formatPrice } = useCurrency();
 
-const StepPreviewDiscovery: React.FC = () => (
-  <div className="relative mx-auto flex h-44 w-36 flex-col justify-between overflow-hidden rounded-[22px] border border-black/[0.08] bg-[#0B0C10] p-2.5 shadow-[0_16px_38px_rgba(0,0,0,0.35)] dark:border-white/[0.12] dark:shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
-    <div
-      className="pointer-events-none absolute inset-0"
-      style={{
-        background:
-          'radial-gradient(circle at 50% 20%, rgba(37,99,235,0.32), transparent 62%)',
-      }}
-    />
+  return (
+    <div className="relative mx-auto flex h-44 w-36 flex-col justify-between overflow-hidden rounded-[22px] border border-black/[0.08] bg-[#0B0C10] p-2.5 shadow-[0_16px_38px_rgba(0,0,0,0.35)] dark:border-white/[0.12] dark:shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 20%, rgba(37,99,235,0.32), transparent 62%)',
+        }}
+      />
 
-    <div className="relative z-10 flex items-center justify-between">
-      <span className="text-[10px] font-semibold text-white/90">Teknoloji</span>
-      <span className="font-mono text-[9px] font-semibold text-[#10B981]">USD</span>
-    </div>
-
-    <div className="relative z-10 flex flex-col items-center gap-0.5 py-1">
-      <div className="animate-swipe-up flex flex-col items-center text-white/80">
-        <ChevronUp className="h-3.5 w-3.5 text-[#3B82F6]" />
-        <ChevronUp className="-mt-2 h-3.5 w-3.5 text-white/60" />
+      <div className="relative z-10 flex items-center justify-between">
+        <span className="text-[10px] font-semibold text-white/90">{t('catTech')}</span>
+        <span className="font-mono text-[9px] font-semibold text-[#10B981]">{currency}</span>
       </div>
-      <span className="text-[9px] font-semibold tracking-wide text-[#9CA3AF]">
-        Yukarı Kaydır
-      </span>
-    </div>
 
-    <motion.div
-      initial={{ y: 10, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.3, delay: 0.1, ease: SILKY_EASE }}
-      className="relative z-10 rounded-full border border-white/15 bg-black/75 px-2.5 py-1.5"
-    >
-      <div className="flex items-center justify-between gap-1">
-        <span className="truncate text-[9px] font-semibold text-white">Sony XM5</span>
-        <span className="font-mono text-[10px] font-bold tabular-nums text-[#10B981]">
-          $348
+      <div className="relative z-10 flex flex-col items-center gap-0.5 py-1">
+        <div className="animate-swipe-up flex flex-col items-center text-white/80">
+          <ChevronUp className="h-3.5 w-3.5 text-[#3B82F6]" />
+          <ChevronUp className="-mt-2 h-3.5 w-3.5 text-white/60" />
+        </div>
+        <span className="text-[9px] font-semibold tracking-wide text-[#9CA3AF]">
+          {t('swipeUp')}
         </span>
       </div>
-    </motion.div>
-  </div>
-);
-
-const StepPreviewScan: React.FC = () => (
-  <div className="relative mx-auto flex h-44 w-48 items-center justify-center overflow-hidden rounded-[22px] border border-black/[0.08] bg-[#0B0C10] p-3.5 shadow-[0_16px_38px_rgba(0,0,0,0.35)] dark:border-white/[0.12] dark:shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
-    <div
-      className="pointer-events-none absolute inset-0 opacity-20"
-      style={{
-        backgroundImage:
-          'linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px)',
-        backgroundSize: '18px 18px',
-      }}
-    />
-
-    <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl border border-white/10 bg-[#14161E]">
-      <ScanLine className="h-8 w-8 text-white/85" />
 
       <motion.div
-        animate={{ scale: [1.1, 1, 1.04, 1] }}
-        transition={{ duration: 2.2, repeat: Infinity, ease: SILKY_EASE }}
-        className="pointer-events-none absolute -inset-2.5"
+        initial={{ y: 10, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.3, delay: 0.1, ease: SILKY_EASE }}
+        className="relative z-10 rounded-full border border-white/15 bg-black/75 px-2.5 py-1.5"
       >
-        <span className="absolute left-0 top-0 h-4 w-4 rounded-tl-lg border-l-2 border-t-2 border-[#3B82F6] shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
-        <span className="absolute right-0 top-0 h-4 w-4 rounded-tr-lg border-r-2 border-t-2 border-[#3B82F6] shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
-        <span className="absolute bottom-0 left-0 h-4 w-4 rounded-bl-lg border-b-2 border-l-2 border-[#3B82F6] shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
-        <span className="absolute bottom-0 right-0 h-4 w-4 rounded-br-lg border-b-2 border-r-2 border-[#3B82F6] shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
+        <div className="flex items-center justify-between gap-1">
+          <span className="truncate text-[9px] font-semibold text-white">Sony XM5</span>
+          <span className="font-mono text-[10px] font-bold tabular-nums text-[#10B981]">
+            {formatPrice(348)}
+          </span>
+        </div>
       </motion.div>
-
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-full overflow-hidden rounded-2xl">
-        <div className="animate-scan-beam h-1 w-full bg-gradient-to-r from-transparent via-[#3B82F6] to-transparent shadow-[0_0_16px_#3B82F6]" />
-      </div>
     </div>
+  );
+};
 
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, delay: 0.12, ease: SILKY_EASE }}
-      className="absolute bottom-2.5 inline-flex items-center gap-1.5 rounded-full border border-blue-500/35 bg-[#2563EB]/20 px-2.5 py-0.5 text-[10px] font-semibold text-blue-200"
-    >
-      <Sparkles className="h-3 w-3 text-[#3B82F6]" />
-      <span>Dyson Airwrap · $549</span>
-    </motion.div>
-  </div>
-);
+const StepPreviewScan: React.FC = () => {
+  const { formatPrice } = useCurrency();
+
+  return (
+    <div className="relative mx-auto flex h-44 w-48 items-center justify-center overflow-hidden rounded-[22px] border border-black/[0.08] bg-[#0B0C10] p-3.5 shadow-[0_16px_38px_rgba(0,0,0,0.35)] dark:border-white/[0.12] dark:shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
+      <div
+        className="pointer-events-none absolute inset-0 opacity-20"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px)',
+          backgroundSize: '18px 18px',
+        }}
+      />
+
+      <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl border border-white/10 bg-[#14161E]">
+        <ScanLine className="h-8 w-8 text-white/85" />
+
+        <motion.div
+          animate={{ scale: [1.1, 1, 1.04, 1] }}
+          transition={{ duration: 2.2, repeat: Infinity, ease: SILKY_EASE }}
+          className="pointer-events-none absolute -inset-2.5"
+        >
+          <span className="absolute left-0 top-0 h-4 w-4 rounded-tl-lg border-l-2 border-t-2 border-[#3B82F6] shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
+          <span className="absolute right-0 top-0 h-4 w-4 rounded-tr-lg border-r-2 border-t-2 border-[#3B82F6] shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
+          <span className="absolute bottom-0 left-0 h-4 w-4 rounded-bl-lg border-b-2 border-l-2 border-[#3B82F6] shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
+          <span className="absolute bottom-0 right-0 h-4 w-4 rounded-br-lg border-b-2 border-r-2 border-[#3B82F6] shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
+        </motion.div>
+
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-full overflow-hidden rounded-2xl">
+          <div className="animate-scan-beam h-1 w-full bg-gradient-to-r from-transparent via-[#3B82F6] to-transparent shadow-[0_0_16px_#3B82F6]" />
+        </div>
+      </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, delay: 0.12, ease: SILKY_EASE }}
+        className="absolute bottom-2.5 inline-flex items-center gap-1.5 rounded-full border border-blue-500/35 bg-[#2563EB]/20 px-2.5 py-0.5 text-[10px] font-semibold text-blue-200"
+      >
+        <Sparkles className="h-3 w-3 text-[#3B82F6]" />
+        <span>Dyson Airwrap · {formatPrice(549)}</span>
+      </motion.div>
+    </div>
+  );
+};
 
 const StepPreviewCompare: React.FC = () => {
+  const { t } = useLocale();
+  const { formatPrice } = useCurrency();
+
   const rows = [
-    { store: 'Amazon', price: '$348', best: true },
-    { store: 'Best Buy', price: '$364', best: false },
-    { store: 'Walmart', price: '$376', best: false },
+    { store: 'Amazon', price: formatPrice(348), best: true },
+    { store: 'Best Buy', price: formatPrice(364), best: false },
+    { store: 'Walmart', price: formatPrice(376), best: false },
   ];
 
   return (
@@ -148,13 +138,13 @@ const StepPreviewCompare: React.FC = () => {
       transition={{ duration: 0.32, ease: SILKY_EASE }}
       className="mx-auto w-full max-w-[260px] rounded-[20px] border border-black/[0.08] bg-[#F8F9FB] p-3 shadow-sm dark:border-white/[0.1] dark:bg-[#161820] dark:shadow-[0_16px_40px_rgba(0,0,0,0.55)]"
     >
-      <div className="mb-2 flex items-center justify-between">
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0B0B0F] dark:text-white">
-          <TrendingDown className="h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]" />
-          <span>Canlı ABD Mağaza Analizi</span>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-bold text-[#0B0B0F] dark:text-white">
+          <TrendingDown className="h-3.5 w-3.5 shrink-0 text-[#059669] dark:text-[#10B981]" />
+          <span className="truncate">{t('liveStoreAnalysis')}</span>
         </span>
-        <span className="rounded-md bg-[#059669]/12 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#059669] dark:bg-[#10B981]/15 dark:text-[#10B981]">
-          En İyi Fiyat
+        <span className="shrink-0 rounded-md bg-[#059669]/12 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#059669] dark:bg-[#10B981]/15 dark:text-[#10B981]">
+          {t('bestPrice')}
         </span>
       </div>
 
@@ -178,13 +168,13 @@ const StepPreviewCompare: React.FC = () => {
                 </span>
                 {row.best && (
                   <span className="rounded bg-[#059669] px-1.5 py-0.5 text-[9px] font-bold text-white dark:bg-[#10B981] dark:text-[#070709]">
-                    En Ucuz
+                    {t('cheapest')}
                   </span>
                 )}
               </div>
               <span className="inline-flex items-center gap-1 text-[10px] text-[#52525B] dark:text-[#9CA3AF]">
                 <ShieldCheck className="h-2.5 w-2.5 text-[#059669] dark:text-[#10B981]" />
-                Doğrulandı · Stokta
+                {t('verified')} · {t('inStock')}
               </span>
             </div>
 
@@ -206,6 +196,7 @@ const StepPreviewCompare: React.FC = () => {
 
 export const HowToUseModal: React.FC = () => {
   const { state, dismissHowToUse, openWaitlistModal } = useComflu();
+  const { t, isRTL } = useLocale();
   const [activeTab, setActiveTab] = useState<'howto' | 'about'>(state.howToUseTab || 'howto');
   const [stepIndex, setStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -232,7 +223,31 @@ export const HowToUseModal: React.FC = () => {
 
   if (typeof document === 'undefined') return null;
 
-  const currentStep = STEPS[stepIndex];
+  const steps: WalkthroughStep[] = [
+    {
+      id: 0,
+      eyebrow: t('step1Eyebrow'),
+      tabLabel: t('step1Tab'),
+      title: t('step1Title'),
+      description: t('step1Desc'),
+    },
+    {
+      id: 1,
+      eyebrow: t('step2Eyebrow'),
+      tabLabel: t('step2Tab'),
+      title: t('step2Title'),
+      description: t('step2Desc'),
+    },
+    {
+      id: 2,
+      eyebrow: t('step3Eyebrow'),
+      tabLabel: t('step3Tab'),
+      title: t('step3Title'),
+      description: t('step3Desc'),
+    },
+  ];
+
+  const currentStep = steps[stepIndex];
   const activeLegalDoc = privacyTab === 'privacy' ? PRIVACY_POLICY_DOC : TERMS_OF_USE_DOC;
 
   const goTo = (idx: number) => {
@@ -251,13 +266,14 @@ export const HowToUseModal: React.FC = () => {
           transition={{ duration: 0.24, ease: SILKY_EASE }}
           role="dialog"
           aria-modal="true"
-          aria-label="Comflu Rehber, Biz Kimiz ve Gizlilik Politikası"
+          aria-label={t('navHowToUse')}
           className="fixed inset-0 z-[9999] flex items-end justify-center p-0 sm:items-center sm:p-4"
         >
           {/* Clean dark scrim without backdrop-filter over active video for iPadOS Safari */}
           <div className="fixed inset-0 bg-black/60" onClick={dismissHowToUse} />
 
           <motion.div
+            dir={isRTL ? 'rtl' : 'ltr'}
             initial={{ opacity: 0, y: 24, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.96 }}
@@ -271,20 +287,20 @@ export const HowToUseModal: React.FC = () => {
                 variant="horizontal"
                 size="sm"
                 withBadge
-                subtitle="Görsel Keşif & Canlı Fiyat Karşılaştırma"
+                subtitle={t('brandHeroSubtitle')}
               />
 
               <button
                 type="button"
                 onClick={dismissHowToUse}
-                aria-label="Kapat"
+                aria-label={t('closeLabel')}
                 className="flex h-9 w-9 min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center rounded-full border border-black/[0.08] bg-black/[0.04] text-[#52525B] transition-colors hover:bg-black/[0.08] hover:text-[#0B0B0F] active:scale-[0.96] dark:border-white/[0.09] dark:bg-white/[0.05] dark:text-[#9CA3AF] dark:hover:bg-white/[0.12] dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Top Segmented Switcher: "Nasıl Kullanılır" | "Biz Kimiz?" */}
+            {/* Top Segmented Switcher */}
             <div className="shrink-0 px-5 pt-4">
               <div className="grid grid-cols-2 gap-1 rounded-2xl border border-black/[0.07] bg-[#F5F5F7] p-1 dark:border-white/[0.08] dark:bg-[#070709]">
                 <button
@@ -296,7 +312,7 @@ export const HowToUseModal: React.FC = () => {
                       : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
                   }`}
                 >
-                  Nasıl Kullanılır
+                  {t('navHowToUse')}
                 </button>
                 <button
                   type="button"
@@ -307,7 +323,7 @@ export const HowToUseModal: React.FC = () => {
                       : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
                   }`}
                 >
-                  Biz Kimiz?
+                  {t('navAboutUs')}
                 </button>
               </div>
             </div>
@@ -325,7 +341,7 @@ export const HowToUseModal: React.FC = () => {
                   >
                     {/* Step Selector */}
                     <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-2xl border border-black/[0.06] bg-[#F5F5F7] p-1 dark:border-white/[0.07] dark:bg-white/[0.03]">
-                      {STEPS.map((s, idx) => {
+                      {steps.map((s, idx) => {
                         const active = idx === stepIndex;
                         return (
                           <button
@@ -338,7 +354,7 @@ export const HowToUseModal: React.FC = () => {
                                 : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
                             }`}
                           >
-                            {idx + 1}. {idx === 0 ? 'Keşfet' : idx === 1 ? 'Tara' : 'Karşılaştır'}
+                            {s.tabLabel}
                           </button>
                         );
                       })}
@@ -377,14 +393,14 @@ export const HowToUseModal: React.FC = () => {
 
                     {/* Progress Dots */}
                     <div className="mt-2 mb-4 flex items-center justify-center gap-2">
-                      {STEPS.map((s, idx) => {
+                      {steps.map((s, idx) => {
                         const active = idx === stepIndex;
                         return (
                           <button
                             key={s.id}
                             type="button"
                             onClick={() => goTo(idx)}
-                            aria-label={`Adım ${idx + 1}`}
+                            aria-label={s.tabLabel}
                             className={`h-1.5 rounded-full transition-all duration-300 ease-comflu ${
                               active
                                 ? 'w-7 bg-[#2563EB] dark:bg-[#3B82F6]'
@@ -409,51 +425,46 @@ export const HowToUseModal: React.FC = () => {
                         <ComfluLogo variant="mark" size="md" withBadge />
                         <div>
                           <h2 className="font-display text-base font-bold tracking-[-0.02em] text-[#0B0B0F] dark:text-white">
-                            Alışverişi Videonun İçine Taşıyoruz
+                            {t('aboutHeadline')}
                           </h2>
                           <p className="text-[11px] font-medium text-[#2563EB] dark:text-[#60A5FA]">
-                            comflu.app · Yeni Nesil Görsel Keşif
+                            {t('aboutSubline')}
                           </p>
                         </div>
                       </div>
 
                       <p className="text-xs leading-relaxed text-[#3F3F46] dark:text-[#D1D5DB]">
-                        Comflu, sıkıcı metin tabanlı alışveriş siteleri ve 10 farklı sekmede fiyat
-                        arama dönemini bitirmek için doğdu. Gerçek videolarda gördüğün ürünleri
-                        anında tanıman ve güvenilir mağazalardaki güncel USD ($) fiyatlarını tek
-                        dokunuşla karşılaştırman için çalışıyoruz.
+                        {t('aboutP1')}
                       </p>
 
                       <p className="mt-2.5 text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-                        Amacımız basit: İzlerken beğendiğin bir kulaklığı, ayakkabıyı ya da
-                        güzellik ürününü saniyeler içinde doğru modeliyle bul, gereksiz sekmeler
-                        arasında kaybolmadan en şeffaf fiyatı gör.
+                        {t('aboutP2')}
                       </p>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="rounded-2xl border border-black/[0.06] bg-[#F5F5F7] px-2.5 py-3 dark:border-white/[0.07] dark:bg-white/[0.03]">
                         <p className="font-display text-sm font-bold text-[#0B1226] dark:text-white">
-                          Görsel Akış
+                          {t('aboutPillar1Title')}
                         </p>
                         <p className="mt-0.5 text-[10px] text-[#52525B] dark:text-[#9CA3AF]">
-                          Gerçek video deneyimi
+                          {t('aboutPillar1Desc')}
                         </p>
                       </div>
                       <div className="rounded-2xl border border-black/[0.06] bg-[#F5F5F7] px-2.5 py-3 dark:border-white/[0.07] dark:bg-white/[0.03]">
                         <p className="font-display text-sm font-bold text-[#0B1226] dark:text-white">
-                          Tek Sekme
+                          {t('aboutPillar2Title')}
                         </p>
                         <p className="mt-0.5 text-[10px] text-[#52525B] dark:text-[#9CA3AF]">
-                          Anlık mağaza kıyaslama
+                          {t('aboutPillar2Desc')}
                         </p>
                       </div>
                       <div className="rounded-2xl border border-black/[0.06] bg-[#F5F5F7] px-2.5 py-3 dark:border-white/[0.07] dark:bg-white/[0.03]">
                         <p className="font-display text-sm font-bold text-[#059669] dark:text-[#10B981]">
-                          Şeffaf USD
+                          {t('aboutPillar3Title')}
                         </p>
                         <p className="mt-0.5 text-[10px] text-[#52525B] dark:text-[#9CA3AF]">
-                          Doğrulanmış perakende
+                          {t('aboutPillar3Desc')}
                         </p>
                       </div>
                     </div>
@@ -469,7 +480,7 @@ export const HowToUseModal: React.FC = () => {
                         </span>
                         <div className="min-w-0">
                           <p className="text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
-                            Doğrudan İletişim &amp; İş Birliği
+                            {t('directContact')}
                           </p>
                           <p className="truncate font-mono text-xs font-bold text-[#0B1226] dark:text-white">
                             {WAITLIST_EMAIL}
@@ -491,14 +502,14 @@ export const HowToUseModal: React.FC = () => {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-bold text-[#0B0B0F] dark:text-white">
-                        Gizlilik Politikası (Erken Önizleme)
+                        {t('privacyPreviewTitle')}
                       </h3>
                       <button
                         type="button"
                         onClick={() => setPrivacyExpanded((prev) => !prev)}
                         className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[#2563EB] transition-colors hover:bg-[#2563EB]/10 dark:text-[#60A5FA]"
                       >
-                        <span>{privacyExpanded ? 'Gizle' : 'Oku'}</span>
+                        <span>{privacyExpanded ? t('hideBtn') : t('readBtn')}</span>
                         <ChevronDown
                           className={`h-3.5 w-3.5 transition-transform duration-200 ${
                             privacyExpanded ? 'rotate-180' : ''
@@ -507,8 +518,7 @@ export const HowToUseModal: React.FC = () => {
                       </button>
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-                      Comflu şu an erken önizleme aşamasındadır ve kişisel hesap verisi toplamaz.
-                      Kaydedilen ürünler ve tema tercihin yalnızca kendi tarayıcında saklanır.
+                      {t('privacyPreviewSummary')}
                     </p>
                   </div>
                 </div>
@@ -533,7 +543,7 @@ export const HowToUseModal: React.FC = () => {
                                 : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
                             }`}
                           >
-                            Gizlilik Politikası
+                            {t('navPrivacy')}
                           </button>
                           <button
                             type="button"
@@ -544,7 +554,7 @@ export const HowToUseModal: React.FC = () => {
                                 : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
                             }`}
                           >
-                            Kullanım Koşulları
+                            {t('navTermsFull')}
                           </button>
                         </div>
 
@@ -579,7 +589,7 @@ export const HowToUseModal: React.FC = () => {
                 onClick={dismissHowToUse}
                 className="btn-sheen flex h-12 w-full touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#0B1226] text-sm font-semibold text-white shadow-[0_10px_28px_rgba(11,18,38,0.25)] transition-all duration-200 ease-comflu hover:bg-[#2563EB] active:scale-[0.96] dark:bg-[#2563EB] dark:shadow-[0_10px_28px_rgba(37,99,235,0.34)] dark:hover:bg-[#3B82F6]"
               >
-                <span>Anladım &amp; Keşfetmeye Başla</span>
+                <span>{t('startExploring')}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
 
@@ -588,12 +598,12 @@ export const HowToUseModal: React.FC = () => {
                   type="button"
                   onClick={() => {
                     dismissHowToUse();
-                    openWaitlistModal('Erken Erişim');
+                    openWaitlistModal(t('navEarlyAccess'));
                   }}
                   className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-[#52525B] transition-colors hover:text-[#2563EB] dark:text-[#9CA3AF] dark:hover:text-[#60A5FA]"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#3B82F6]" />
-                  <span>Erken Erişime Katıl →</span>
+                  <span>{t('joinEarlyAccessArrow')}</span>
                 </button>
               </div>
             </div>

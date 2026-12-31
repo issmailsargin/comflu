@@ -18,6 +18,8 @@ import {
   Youtube,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { useCurrency, useLocale } from '../../context/LocaleContext';
+import { localizeCategory } from '../../i18n/translations';
 import {
   cleanProductTitle,
   getDefaultPosterForCategory,
@@ -32,7 +34,6 @@ import {
   buildStoreSearchUrl,
   canonicalizeProductTitle,
   formatCompactCount,
-  formatUSD,
   generateStoreOffersForPrice,
   getRetailersForCategory,
   validateRealisticPrice,
@@ -44,13 +45,6 @@ import {
 } from '../../utils/youtube';
 
 const SILKY_EASE = [0.22, 1, 0.36, 1] as const;
-
-const CATEGORY_LABELS_TR: Record<ReelCategory, string> = {
-  Tech: 'Teknoloji',
-  Fashion: 'Moda',
-  Beauty: 'Güzellik',
-  Gadgets: 'Ev & Yaşam',
-};
 
 const ALL_CATEGORIES: ReelCategory[] = ['Tech', 'Fashion', 'Beauty', 'Gadgets'];
 
@@ -85,6 +79,8 @@ export const CreatorStudioView: React.FC = () => {
     openVideoInFeed,
     pushToast,
   } = useComflu();
+  const { t, language, isRTL } = useLocale();
+  const { formatPrice } = useCurrency();
 
   const [sourceTab, setSourceTab] = useState<'youtube' | 'gallery'>('youtube');
   const [urlInput, setUrlInput] = useState('');
@@ -310,16 +306,18 @@ export const CreatorStudioView: React.FC = () => {
   };
 
   return (
-    <div className="h-[100dvh] min-h-[100dvh] w-full overflow-y-auto overscroll-contain bg-[#F5F5F7] px-4 pb-28 pt-20 text-[#0B0B0F] transition-colors duration-250 dark:bg-[#070709] dark:text-white sm:px-6 md:pt-8">
+    <div
+      dir={isRTL ? 'rtl' : 'ltr'}
+      className="h-[100dvh] min-h-[100dvh] w-full overflow-y-auto overscroll-contain bg-[#F5F5F7] px-4 pb-28 pt-20 text-[#0B0B0F] transition-colors duration-250 dark:bg-[#070709] dark:text-white sm:px-6 md:pt-8"
+    >
       <div className="mx-auto max-w-3xl space-y-6 pb-8">
         {/* Minimal Header */}
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-bold tracking-[-0.03em] text-[#0B0B0F] dark:text-white">
-            İçerik Stüdyosu
+            {t('studioTitle')}
           </h1>
           <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#9CA3AF]">
-            Form doldurmadan tek tıkla yayınla. YouTube Shorts bağlantısını yapıştır; Comflu
-            ürünü, kategoriyi ve doğrulanmış ABD mağaza fiyatlarını otomatik eşleştirsin.
+            {t('studioSubtitle')}
           </p>
         </div>
 
@@ -340,7 +338,7 @@ export const CreatorStudioView: React.FC = () => {
               }`}
             >
               <Youtube className="h-4 w-4 text-red-500" />
-              <span className="whitespace-nowrap">YouTube Shorts Linki</span>
+              <span className="whitespace-nowrap">{t('studioTabYoutube')}</span>
             </button>
 
             <button
@@ -356,7 +354,7 @@ export const CreatorStudioView: React.FC = () => {
               }`}
             >
               <Film className="h-4 w-4 text-[#2563EB] dark:text-[#3B82F6]" />
-              <span className="whitespace-nowrap">Galeriden Video Seç</span>
+              <span className="whitespace-nowrap">{t('studioTabGallery')}</span>
             </button>
           </div>
 
@@ -380,7 +378,7 @@ export const CreatorStudioView: React.FC = () => {
                 </div>
 
                 <h2 className="mt-4 font-display text-base font-bold text-[#0B0B0F] dark:text-white">
-                  {confirmedPreview ? 'Otomatik Algılandı & Yayınlandı!' : 'AI Ürün Taraması Sürüyor'}
+                  {confirmedPreview ? t('verified') : t('arLocking')}
                 </h2>
                 <p className="mt-1 text-xs text-[#52525B] dark:text-[#9CA3AF]">{scanStageText}</p>
 
@@ -397,13 +395,13 @@ export const CreatorStudioView: React.FC = () => {
                       ·
                     </span>
                     <span className="font-mono font-bold text-[#059669] dark:text-[#10B981]">
-                      {formatUSD(confirmedPreview.price)}
+                      {formatPrice(confirmedPreview.price)}
                     </span>
                     <span className="text-black/25 dark:text-white/25" aria-hidden="true">
                       ·
                     </span>
                     <span className="font-medium text-[#2563EB] dark:text-[#60A5FA]">
-                      {CATEGORY_LABELS_TR[confirmedPreview.category]}
+                      {localizeCategory(language, confirmedPreview.category)}
                     </span>
                   </motion.div>
                 )}
@@ -419,11 +417,11 @@ export const CreatorStudioView: React.FC = () => {
                 className="space-y-4"
               >
                 <div>
-                  <label
+                    <label
                     htmlFor="comflu-shorts-url"
                     className="mb-2 block text-xs font-semibold text-[#0B0B0F] dark:text-white"
                   >
-                    YouTube Shorts Linkini Yapıştır
+                    {t('studioPasteLabel')}
                   </label>
                   <div className="relative">
                     <Link2 className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B] dark:text-[#9CA3AF]" />
@@ -445,16 +443,16 @@ export const CreatorStudioView: React.FC = () => {
                     <div className="mt-2.5 flex items-center gap-3 rounded-2xl border border-black/[0.07] bg-[#F8F9FB] p-2.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
                       <img
                         src={getYouTubeThumbnailUrl(detectedYtId)}
-                        alt="YouTube Shorts önizleme"
+                        alt="YouTube Shorts"
                         referrerPolicy="no-referrer"
                         className="h-14 w-10 shrink-0 rounded-xl bg-black object-cover"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-[#0B0B0F] dark:text-white">
-                          YouTube Shorts algılandı
+                          {t('studioDetectedTitle')}
                         </p>
                         <p className="mt-0.5 text-[11px] text-[#52525B] dark:text-[#9CA3AF]">
-                          Başlık, kanal, ürün ve ABD mağaza fiyatları otomatik çekilecek.
+                          {t('studioDetectedDesc')}
                         </p>
                       </div>
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669] dark:text-[#10B981]" />
@@ -474,7 +472,7 @@ export const CreatorStudioView: React.FC = () => {
                   className="btn-sheen flex h-13 w-full touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#0B1226] px-5 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(11,18,38,0.22)] transition-all duration-200 ease-comflu hover:bg-[#2563EB] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#2563EB] dark:shadow-[0_10px_28px_rgba(37,99,235,0.35)] dark:hover:bg-[#3B82F6]"
                 >
                   <Sparkles className="h-4 w-4" />
-                  <span>Otomatik Algıla &amp; Kalıcı Yayınla</span>
+                  <span>{t('studioPublishBtn')}</span>
                 </button>
 
                 {/* Optional Collapsed Adjustment Toggle (never required, never blocks 1-click publish) */}
@@ -484,7 +482,7 @@ export const CreatorStudioView: React.FC = () => {
                     onClick={() => setShowOptionalEdit((prev) => !prev)}
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-[#52525B] transition-colors hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white"
                   >
-                    <span>İstersen düzenle</span>
+                    <span>{t('studioOptionalEdit')}</span>
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform duration-200 ${
                         showOptionalEdit ? 'rotate-180' : ''
@@ -506,7 +504,7 @@ export const CreatorStudioView: React.FC = () => {
                             type="text"
                             value={optionalName}
                             onChange={(e) => setOptionalName(e.target.value)}
-                            placeholder="Özel ürün adı (isteğe bağlı, boş bırakırsan otomatik)"
+                            placeholder={t('studioOptionalPlaceholder')}
                             className="h-10 w-full rounded-xl border border-black/[0.09] bg-white px-3 text-xs text-[#0B0B0F] placeholder:text-[#71717A] outline-none focus:border-[#2563EB] dark:border-white/[0.1] dark:bg-[#111216] dark:text-white dark:placeholder:text-white/35"
                           />
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -519,7 +517,7 @@ export const CreatorStudioView: React.FC = () => {
                                   : 'bg-white text-[#52525B] hover:text-[#0B0B0F] dark:bg-white/[0.05] dark:text-[#9CA3AF]'
                               }`}
                             >
-                              Otomatik
+                              {t('studioAutoOption')}
                             </button>
                             {ALL_CATEGORIES.map((cat) => (
                               <button
@@ -532,7 +530,7 @@ export const CreatorStudioView: React.FC = () => {
                                     : 'bg-white text-[#52525B] hover:text-[#0B0B0F] dark:bg-white/[0.05] dark:text-[#9CA3AF]'
                                 }`}
                               >
-                                {CATEGORY_LABELS_TR[cat]}
+                                {localizeCategory(language, cat)}
                               </button>
                             ))}
                           </div>
@@ -576,10 +574,10 @@ export const CreatorStudioView: React.FC = () => {
                   </span>
                   <div>
                     <p className="text-sm font-bold text-[#0B0B0F] dark:text-white">
-                      Telefon / iPad Galerisinden Video Seç
+                      {t('studioGalleryTitle')}
                     </p>
                     <p className="mt-1 text-xs text-[#52525B] dark:text-[#9CA3AF]">
-                      Seçtiğin video anında taranır ve canlı Reels akışının başında oynatılır.
+                      {t('studioGalleryDesc')}
                     </p>
                   </div>
                   <input
@@ -599,12 +597,12 @@ export const CreatorStudioView: React.FC = () => {
 
         {/* Compact Creator Metrics Strip */}
         <section
-          aria-label="İçerik Metrikleri"
+          aria-label={t('studioTitle')}
           className="grid grid-cols-2 gap-3 sm:grid-cols-4"
         >
           <div className="rounded-2xl border border-black/[0.08] bg-white p-3.5 dark:border-white/[0.09] dark:bg-[#111216]">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
-              <span>Toplam İzlenme</span>
+              <span>{t('studioViews')}</span>
               <Eye className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#3B82F6]" />
             </div>
             <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-[#0B0B0F] dark:text-white">
@@ -614,7 +612,7 @@ export const CreatorStudioView: React.FC = () => {
 
           <div className="rounded-2xl border border-black/[0.08] bg-white p-3.5 dark:border-white/[0.09] dark:bg-[#111216]">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
-              <span>Ürün Taraması</span>
+              <span>{t('studioScans')}</span>
               <ScanSearch className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#3B82F6]" />
             </div>
             <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-[#0B0B0F] dark:text-white">
@@ -624,7 +622,7 @@ export const CreatorStudioView: React.FC = () => {
 
           <div className="rounded-2xl border border-black/[0.08] bg-white p-3.5 dark:border-white/[0.09] dark:bg-[#111216]">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
-              <span>Mağaza Tıklaması</span>
+              <span>{t('studioClicks')}</span>
               <MousePointerClick className="h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]" />
             </div>
             <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-[#0B0B0F] dark:text-white">
@@ -634,44 +632,44 @@ export const CreatorStudioView: React.FC = () => {
 
           <div className="rounded-2xl border border-black/[0.08] bg-white p-3.5 dark:border-white/[0.09] dark:bg-[#111216]">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#52525B] dark:text-[#9CA3AF]">
-              <span>Tahmini Gelir</span>
+              <span>{t('studioRevenue')}</span>
               <DollarSign className="h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]" />
             </div>
             <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-[#059669] dark:text-[#10B981]">
-              ${creatorMetrics.estimatedRevenue.toFixed(2)}
+              {formatPrice(creatorMetrics.estimatedRevenue, { showDecimals: true })}
             </p>
           </div>
         </section>
 
-        {/* Published Videos Manager (100% Turkish categories, strictly USD $) */}
+        {/* Published Videos Manager */}
         <section className="rounded-3xl border border-black/[0.08] bg-white p-5 dark:border-white/[0.09] dark:bg-[#111216] sm:p-6">
           <div className="mb-3.5 flex items-center justify-between">
             <div>
               <h2 className="font-display text-sm font-bold text-[#0B0B0F] dark:text-white">
-                Yayınlanan Videoların
+                {t('studioPublishedTitle')}
               </h2>
               <p className="text-[11px] text-[#52525B] dark:text-[#9CA3AF]">
-                Canlı Reels akışına eklediğin videolar burada listelenir.
+                {t('studioPublishedDesc')}
               </p>
             </div>
             <span className="font-mono text-xs font-semibold tabular-nums text-[#52525B] dark:text-[#9CA3AF]">
-              {state.creatorVideos.length} video
+              {state.creatorVideos.length}
             </span>
           </div>
 
           {state.creatorVideos.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-black/[0.12] bg-[#F5F5F7] px-4 py-8 text-center dark:border-white/[0.12] dark:bg-[#0B0C0F]">
               <p className="text-xs font-semibold text-[#0B0B0F]/80 dark:text-white/80">
-                Henüz video yayınlamadın
+                {t('studioEmptyTitle')}
               </p>
               <p className="mt-1 text-[11px] text-[#52525B] dark:text-[#9CA3AF]">
-                Yukarıya bir YouTube Shorts linki yapıştırıp tek tıkla ilk videonu ekle.
+                {t('studioEmptyDesc')}
               </p>
             </div>
           ) : (
             <div className="space-y-2.5">
               {state.creatorVideos.map((item) => {
-                const categoryTR = CATEGORY_LABELS_TR[item.category] || 'Teknoloji';
+                const categoryLocalized = localizeCategory(language, item.category);
                 return (
                   <div
                     key={item.id}
@@ -701,11 +699,11 @@ export const CreatorStudioView: React.FC = () => {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#52525B] dark:text-[#9CA3AF]">
                         <span className="font-semibold text-[#0B0B0F] dark:text-white">
-                          {categoryTR}
+                          {categoryLocalized}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono font-bold text-[#059669] dark:text-[#10B981]">
-                          {formatUSD(item.price)}
+                          {formatPrice(item.price)}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>{item.store}</span>
@@ -725,17 +723,17 @@ export const CreatorStudioView: React.FC = () => {
                         onClick={() => openVideoInFeed(item.id)}
                         className="ease-comflu inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0B1226] px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[#2563EB] active:scale-[0.96] dark:bg-white dark:text-[#070709] dark:hover:bg-[#3B82F6] dark:hover:text-white"
                       >
-                        <span>Akışta Aç</span>
+                        <span>{t('studioOpenInFeed')}</span>
                         <ExternalLink className="h-3 w-3" />
                       </button>
                       <button
                         type="button"
                         onClick={() => deleteCreatorVideo(item.id)}
-                        aria-label={`Sil: ${item.productName}`}
+                        aria-label={`${t('studioDelete')}: ${item.productName}`}
                         className="ease-comflu inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-500/20 active:scale-[0.96] dark:text-rose-300"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        <span>Sil</span>
+                        <span>{t('studioDelete')}</span>
                       </button>
                     </div>
                   </div>

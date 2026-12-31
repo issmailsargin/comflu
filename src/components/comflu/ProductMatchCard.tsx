@@ -1,11 +1,9 @@
 import React from 'react';
 import { ExternalLink, ShieldCheck, ShoppingBag, Star, Truck, Check } from 'lucide-react';
 import { StockStatus, StoreName } from '../../types/commerce';
-import {
-  formatDeliveryEstimateTR,
-  formatStockStatusTR,
-  formatUSD,
-} from '../../utils/pricing';
+import { useCurrency, useLocale } from '../../context/LocaleContext';
+import { localizeDeliveryEstimate, localizeStockStatus } from '../../i18n/translations';
+import { AnimatedPrice } from './AnimatedPrice';
 
 export interface ProductMatchCardProps {
   title?: string;
@@ -52,6 +50,8 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
   onStoreClick,
   staggerClass = '',
 }) => {
+  const { language, t } = useLocale();
+  const { formatPrice } = useCurrency();
   const totalPrice = price + shippingCost;
   const isOutOfStock = stockStatus === 'Out of Stock';
 
@@ -82,31 +82,31 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
 
             {isBestPrice && !isOutOfStock && (
               <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white dark:bg-emerald-500 dark:text-[#070709]">
-                En İyi Fiyat
+                {t('bestPrice')}
               </span>
             )}
 
             <span
               className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${stockBadgeStyles}`}
             >
-              {formatStockStatusTR(stockStatus)}
+              {localizeStockStatus(language, stockStatus)}
             </span>
 
             {savingsPercent >= 5 && (
               <span className="rounded-md border border-[#2563EB]/25 bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#2563EB] dark:border-[#3B82F6]/25 dark:bg-[#2563EB]/15 dark:text-[#60A5FA]">
-                %{savingsPercent} daha uygun
+                {t('percentCheaper', { pct: savingsPercent })}
               </span>
             )}
 
             {isSponsored && (
               <span className="rounded-md border border-black/10 bg-black/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-[#52525B] dark:border-white/10 dark:bg-white/5 dark:text-[#9CA3AF]">
-                Sponsorlu
+                {t('sponsored')}
               </span>
             )}
 
             {isAffiliate && !isSponsored && (
               <span className="rounded-md border border-black/10 bg-black/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-[#52525B] dark:border-white/10 dark:bg-white/5 dark:text-[#9CA3AF]">
-                İş Ortağı
+                {t('affiliate')}
               </span>
             )}
           </div>
@@ -128,7 +128,7 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
             <span className="inline-flex items-center gap-1 font-medium text-[#0B0B0F]/85 dark:text-white/85">
               <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <span className="font-mono tabular-nums">{sellerTrustScore}%</span>
-              <span>Güven</span>
+              <span>{t('trustLabel')}</span>
               {sellerName ? ` (${sellerName})` : ''}
             </span>
 
@@ -150,18 +150,21 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
 
             <span className="inline-flex items-center gap-1">
               <Truck className="h-3 w-3 shrink-0 text-[#52525B]/70 dark:text-white/40" />
-              <span>{formatDeliveryEstimateTR(deliveryEstimate)}</span>
+              <span>{localizeDeliveryEstimate(language, deliveryEstimate)}</span>
             </span>
           </div>
         </div>
 
         {/* Right: Total Price */}
         <div className="shrink-0 text-right">
-          <span className="block font-mono text-base font-bold tabular-nums text-[#0B0B0F] dark:text-white">
-            {formatUSD(totalPrice)}
-          </span>
+          <AnimatedPrice
+            value={totalPrice}
+            className="block font-mono text-base font-bold tabular-nums text-[#0B0B0F] dark:text-white"
+          />
           <span className="block text-[10px] font-medium text-[#52525B] dark:text-[#9CA3AF]">
-            {shippingCost === 0 ? 'Ücretsiz kargo' : `+${formatUSD(shippingCost)} kargo`}
+            {shippingCost === 0
+              ? t('freeShipping')
+              : t('shippingPlus', { amount: formatPrice(shippingCost) })}
           </span>
         </div>
       </div>
@@ -180,7 +183,7 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
             }`}
           >
             {inBag ? <Check className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}
-            <span>{inBag ? 'Kaydedildi' : 'Kaydet'}</span>
+            <span>{inBag ? t('actionSavedFull') : t('actionSave')}</span>
           </button>
         )}
 
@@ -204,7 +207,7 @@ export const ProductMatchCard: React.FC<ProductMatchCardProps> = ({
               : 'border border-black/[0.1] bg-black/[0.04] text-[#0B0B0F] hover:bg-black/[0.09] dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.14]'
           }`}
         >
-          <span>{isOutOfStock ? 'Stokta Yok' : 'Mağazaya Git'}</span>
+          <span>{isOutOfStock ? t('outOfStock') : t('goToStore')}</span>
           {!isOutOfStock && <ExternalLink className="h-3 w-3" />}
         </a>
       </div>

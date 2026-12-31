@@ -11,12 +11,15 @@ import {
   X,
 } from 'lucide-react';
 import { useComflu } from '../../store/ComfluContext';
+import { useCurrency, useLocale } from '../../context/LocaleContext';
+import {
+  localizeCategory,
+  localizeDeliveryEstimate,
+  localizeStockStatus,
+} from '../../i18n/translations';
 import { StoreOffer } from '../../types/commerce';
 import {
   canonicalizeProductTitle,
-  formatDeliveryEstimateTR,
-  formatStockStatusTR,
-  formatUSD,
   getBestOffer,
   getStockStatus,
   getTotalPrice,
@@ -28,13 +31,6 @@ import {
 } from '../../utils/regionPricing';
 import { PriceHistorySparkline } from './PriceHistorySparkline';
 import { AnimatedPrice } from './AnimatedPrice';
-
-const CATEGORY_LABELS_TR: Record<string, string> = {
-  Tech: 'Teknoloji',
-  Beauty: 'Güzellik',
-  Fashion: 'Moda',
-  Gadgets: 'Ev & Yaşam',
-};
 
 export const ProductBottomSheet: React.FC = () => {
   const {
@@ -48,6 +44,8 @@ export const ProductBottomSheet: React.FC = () => {
     recordStoreClick,
     isInBag,
   } = useComflu();
+  const { language, isRTL, t } = useLocale();
+  const { formatPrice } = useCurrency();
 
   const [sectionTab, setSectionTab] = useState<'exact' | 'similar'>('exact');
 
@@ -103,7 +101,7 @@ export const ProductBottomSheet: React.FC = () => {
   );
   const trustScore = Math.min(99, Math.max(94, currentProduct?.trustRating || 96));
   const categoryLabel = currentProduct
-    ? CATEGORY_LABELS_TR[currentProduct.category] || currentProduct.category
+    ? localizeCategory(language, currentProduct.category)
     : '';
 
   return createPortal(
@@ -128,6 +126,7 @@ export const ProductBottomSheet: React.FC = () => {
 
           {/* Spring-Animated Slide-Up Bottom Sheet (drag handle + tap outside or close button to dismiss) */}
           <motion.div
+            dir={isRTL ? 'rtl' : 'ltr'}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -165,7 +164,7 @@ export const ProductBottomSheet: React.FC = () => {
                   </span>
                   <span className="inline-flex items-center gap-1 text-[#059669] dark:text-[#10B981]">
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>Doğrulanmış ABD Fiyatları</span>
+                    <span>{t('verifiedRetailPrices')}</span>
                   </span>
                 </div>
 
@@ -179,12 +178,12 @@ export const ProductBottomSheet: React.FC = () => {
                 className="font-mono text-xl font-bold text-[#059669] dark:text-[#10B981]"
               />
               <span className="font-mono text-xs font-medium tabular-nums text-[#71717A] line-through dark:text-[#9CA3AF]">
-                {formatUSD(avgMarketPrice)}
+                {formatPrice(avgMarketPrice)}
               </span>
               {savingsAmount > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-lg bg-[#059669]/12 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-[#059669] dark:bg-[#10B981]/15 dark:text-[#10B981]">
                   <TrendingDown className="h-3 w-3" />
-                  <span>{formatUSD(savingsAmount)} Avantaj</span>
+                  <span>{t('advantage', { amount: formatPrice(savingsAmount) })}</span>
                 </span>
               )}
             </div>
@@ -193,7 +192,7 @@ export const ProductBottomSheet: React.FC = () => {
           <button
             type="button"
             onClick={() => setDetailsSheetOpen(false)}
-            aria-label="Fiyat Analizini Kapat"
+            aria-label={t('closeLabel')}
             className="flex h-10 w-10 min-h-[44px] min-w-[44px] shrink-0 touch-manipulation items-center justify-center rounded-full border border-black/[0.08] bg-black/[0.04] text-[#52525B] transition-all ease-comflu hover:bg-black/[0.08] hover:text-[#0B0B0F] active:scale-[0.96] dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-[#9CA3AF] dark:hover:bg-white/[0.08] dark:hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -213,7 +212,7 @@ export const ProductBottomSheet: React.FC = () => {
                   : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
               }`}
             >
-              Mağazaları Karşılaştır ({sortedOffers.length})
+              {t('compareStores', { count: sortedOffers.length })}
             </button>
             <button
               type="button"
@@ -224,17 +223,17 @@ export const ProductBottomSheet: React.FC = () => {
                   : 'text-[#52525B] hover:text-[#0B0B0F] dark:text-[#9CA3AF] dark:hover:text-white'
               }`}
             >
-              Alternatifler ({currentProduct.alternatives.length})
+              {t('alternativesTab', { count: currentProduct.alternatives.length })}
             </button>
           </div>
 
-          {/* Store-by-Store Comparison List (40ms staggered cascade, USD strictly) */}
+          {/* Store-by-Store Comparison List */}
           {sectionTab === 'exact' && (
             <div className="space-y-2.5">
               {sortedOffers.map((offer, idx) => {
                 const total = getTotalPrice(offer);
                 const stockStatus = getStockStatus(offer);
-                const stockLabel = formatStockStatusTR(stockStatus);
+                const stockLabel = localizeStockStatus(language, stockStatus);
                 const isBest = idx === 0 || (bestOffer?.id === offer.id && offer.inStock);
                 const saved = state.bag.some(
                   (b) => b.productId === currentProduct.id && b.store === offer.store
@@ -267,12 +266,12 @@ export const ProductBottomSheet: React.FC = () => {
                           </span>
                           {isBest && (
                             <span className="rounded-md bg-[#059669] px-1.5 py-0.5 text-[10px] font-bold text-white dark:bg-[#10B981] dark:text-[#070709]">
-                              En İyi Fiyat
+                              {t('bestPrice')}
                             </span>
                           )}
                           <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#059669] dark:text-[#10B981]">
                             <ShieldCheck className="h-3 w-3" />
-                            <span>Doğrulandı</span>
+                            <span>{t('verified')}</span>
                           </span>
                         </div>
 
@@ -292,22 +291,27 @@ export const ProductBottomSheet: React.FC = () => {
                           <span className="inline-flex items-center gap-1">
                             <Truck className="h-3 w-3 text-[#71717A] dark:text-[#9CA3AF]" />
                             <span>
-                              {formatDeliveryEstimateTR(offer.deliveryEstimate, offer.deliveryDays)}
+                              {localizeDeliveryEstimate(
+                                language,
+                                offer.deliveryEstimate,
+                                offer.deliveryDays
+                              )}
                             </span>
                           </span>
                         </div>
                       </div>
 
-                      <span className="shrink-0 font-mono text-base font-bold tabular-nums text-[#0B0B0F] dark:text-white">
-                        {formatUSD(total)}
-                      </span>
+                      <AnimatedPrice
+                        value={total}
+                        className="shrink-0 font-mono text-base font-bold tabular-nums text-[#0B0B0F] dark:text-white"
+                      />
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => addProductToBag(currentProduct, offer, currentReel.id)}
-                        aria-label={saved ? 'Kaydedilenlerde' : 'Teklifi kaydet'}
+                        aria-label={saved ? t('actionSavedFull') : t('actionSave')}
                         className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-xl border px-3 text-xs font-semibold transition-all ease-comflu active:scale-[0.96] ${
                           saved
                             ? 'border-[#059669]/40 bg-[#059669]/12 text-[#059669] dark:border-[#10B981]/45 dark:bg-[#10B981]/15 dark:text-[#10B981]'
@@ -319,7 +323,7 @@ export const ProductBottomSheet: React.FC = () => {
                         ) : (
                           <ShoppingBag className="h-3.5 w-3.5" />
                         )}
-                        <span>{saved ? 'Kaydedildi' : 'Kaydet'}</span>
+                        <span>{saved ? t('actionSavedFull') : t('actionSave')}</span>
                       </button>
 
                       <a
@@ -333,7 +337,7 @@ export const ProductBottomSheet: React.FC = () => {
                             : 'border border-black/[0.09] bg-white text-[#0B0B0F] hover:bg-black/[0.04] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/[0.1]'
                         }`}
                       >
-                        <span>Mağazaya Git</span>
+                        <span>{t('goToStore')}</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
@@ -348,7 +352,7 @@ export const ProductBottomSheet: React.FC = () => {
             <div className="space-y-2.5">
               {currentProduct.alternatives.map((alt, idx) => {
                 const saved = isInBag(alt.id);
-                const delivery = formatDeliveryEstimateTR(alt.deliveryEstimate);
+                const delivery = localizeDeliveryEstimate(language, alt.deliveryEstimate);
                 const altPrice = alt.price + (alt.shippingCost ?? 0);
 
                 return (
@@ -364,12 +368,13 @@ export const ProductBottomSheet: React.FC = () => {
                           {alt.name}
                         </p>
                         <p className="mt-0.5 text-[11px] text-[#52525B] dark:text-[#9CA3AF]">
-                          {alt.store} · Doğrulandı · {delivery}
+                          {alt.store} · {t('verified')} · {delivery}
                         </p>
                       </div>
-                      <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-[#0B0B0F] dark:text-white">
-                        {formatUSD(altPrice)}
-                      </span>
+                      <AnimatedPrice
+                        value={altPrice}
+                        className="shrink-0 font-mono text-sm font-bold tabular-nums text-[#0B0B0F] dark:text-white"
+                      />
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-end gap-2">
@@ -403,7 +408,7 @@ export const ProductBottomSheet: React.FC = () => {
                         ) : (
                           <ShoppingBag className="h-3.5 w-3.5" />
                         )}
-                        <span>{saved ? 'Kaydedildi' : 'Kaydet'}</span>
+                        <span>{saved ? t('actionSavedFull') : t('actionSave')}</span>
                       </button>
 
                       <a
@@ -413,7 +418,7 @@ export const ProductBottomSheet: React.FC = () => {
                         onClick={() => recordStoreClick(currentReel.id)}
                         className="inline-flex h-8 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-xl border border-black/[0.09] bg-white px-3.5 text-xs font-semibold text-[#0B0B0F] transition-all ease-comflu hover:bg-black/[0.04] active:scale-[0.96] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-white dark:hover:bg-white/[0.1]"
                       >
-                        <span>Mağazaya Git</span>
+                        <span>{t('goToStore')}</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
@@ -450,21 +455,23 @@ export const ProductBottomSheet: React.FC = () => {
               {bestInBag ? (
                 <>
                   <Check className="h-4 w-4" />
-                  <span>Kaydedilenlerde ({bestOffer.store})</span>
+                  <span>{t('savedInBagStore', { store: bestOffer.store })}</span>
                 </>
               ) : (
                 <>
                   <ShoppingBag className="h-4 w-4" />
                   <span>
-                    Kaydet · {formatUSD(lowestTotal)} ({bestOffer.store})
+                    {t('saveWithPrice', {
+                      price: formatPrice(lowestTotal),
+                      store: bestOffer.store,
+                    })}
                   </span>
                 </>
               )}
             </button>
           )}
           <p className="mt-2 text-center text-[10px] text-[#71717A] dark:text-[#9CA3AF]/75">
-            Fiyatlar ABD mağazalarından USD ($) bazında karşılaştırılır; satın alma ilgili mağaza
-            sitesinde tamamlanır.
+            {t('priceDisclaimer')}
           </p>
         </div>
           </motion.div>
