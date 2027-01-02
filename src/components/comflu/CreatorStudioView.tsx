@@ -53,11 +53,29 @@ interface AutoDetectedPreview {
   videoUrl?: string;
   posterUrl: string;
   productName: string;
+  brand?: string;
   channelName: string;
   category: ReelCategory;
   store: StoreName;
   price: number;
+  priceSource?: 'verified' | 'estimated';
+  stores?: Array<{ name: string; price_usd: number; url: string; in_stock?: boolean }>;
   createdAt: string;
+}
+
+interface AnalyzeReelResponse {
+  ok: boolean;
+  needs_product_name?: boolean;
+  youtube_id?: string | null;
+  title?: string;
+  channel_name?: string;
+  thumbnail_url?: string;
+  product_name?: string;
+  brand?: string;
+  category?: ReelCategory;
+  price_usd?: number;
+  price_source?: 'verified' | 'estimated' | 'unknown';
+  stores?: Array<{ name: string; price_usd: number; url: string; in_stock?: boolean }>;
 }
 
 function resolvePrimaryStore(
@@ -94,7 +112,9 @@ export const CreatorStudioView: React.FC = () => {
   const [showOptionalEdit, setShowOptionalEdit] = useState(false);
   const [optionalName, setOptionalName] = useState('');
   const [optionalCategory, setOptionalCategory] = useState<'auto' | ReelCategory>('auto');
+  const [needsProductPrompt, setNeedsProductPrompt] = useState(false);
 
+  const isPublishingRef = useRef(false);
   const launchTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -125,32 +145,38 @@ export const CreatorStudioView: React.FC = () => {
     };
 
     setConfirmedPreview(finalPreview);
-    setScanStageText('Ürün eşleştirildi! Kalıcı olarak yayınlanıyor...');
+    setScanStageText('Ürün eşleştirildi! Buluta kaydediliyor...');
 
-    // Persist globally to Cloudflare Pages KV (/api/reels) for YouTube Shorts
+    let savedRemotely = false;
+    // Persist globally to Cloudflare KV (/api/reels) for YouTube Shorts
     if (finalPreview.youtubeId) {
-      const storeOffers = generateStoreOffersForPrice(
-        finalPreview.productName,
-        finalPreview.price,
-        `kv-${finalPreview.youtubeId}`,
-        finalPreview.category,
-        finalPreview.store
-      );
-      await persistReelGlobally({
+      const storePayload =
+        finalPreview.stores && finalPreview.stores.length > 0
+          ? finalPreview.stores
+          : generateStoreOffersForPrice(
+              finalPreview.productName,
+              finalPreview.price,
+              `kv-${finalPreview.youtubeId}`,
+              finalPreview.category,
+              finalPreview.store
+            ).map((offer) => ({
+              name: offer.store,
+              price_usd: offer.price,
+              url: offer.url,
+              in_stock: offer.inStock,
+            }));
+
+      const persistResult = await persistReelGlobally({
         youtube_id: finalPreview.youtubeId,
         product_name: finalPreview.productName,
-        brand: finalPreview.productName.split(/\s+/)[0] || 'Comflu',
+        brand: finalPreview.brand || finalPreview.productName.split(/\s+/)[0] || 'Comflu',
         category: finalPreview.category,
         creator_name: finalPreview.channelName,
-        description: `${finalPreview.productName} için doğrulanmış ABD mağazaları USD fiyat karşılaştırması.`,
+        description: `${finalPreview.productName} için ABD mağazaları USD fiyat karşılaştırması.`,
         price_usd: finalPreview.price,
-        stores: storeOffers.map((offer) => ({
-          name: offer.store,
-          price_usd: offer.price,
-          url: offer.url,
-          in_stock: offer.inStock,
-        })),
+        stores: storePayload,
       });
+      savedRemotely = persistResult.savedRemotely;
     }
 
     const created = publishCreatorVideo({
@@ -164,15 +190,34 @@ export const CreatorStudioView: React.FC = () => {
       matchType: 'Exact Match',
       store: finalPreview.store,
       price: finalPreview.price,
-      storeUrl: buildStoreSearchUrl(finalPreview.store, finalPreview.productName),
+      storeUrl:
+        finalPreview.stores?.[0]?.url ||
+        buildStoreSearchUrl(finalPreview.store, finalPreview.productName),
       isAffiliateSponsored: false,
     });
+
+    if (finalPreview.youtubeId) {
+      pushToast(
+        savedRemotely ? 'Buluta Yayınlandı' : 'Yerel Olarak Kaydedildi',
+        savedRemotely
+          ? `${finalPreview.productName} Cloudflare bulutuna kaydedildi — tüm cihazlardan görünür.`
+          : `${finalPreview.productName} şu an bu tarayıcıda önbelleğe alındı.`,
+        savedRemotely ? 'success' : 'default'
+      );
+    } else {
+      pushToast(
+        'Yerel Olarak Eklendi',
+        'Yerel MP4 dosyaları bu oturumda oynatılır. Tüm cihazlardan görünmesi için YouTube Shorts linki kullanın.',
+        'default'
+      );
+    }
 
     // Sleek animated confirmation, then jump straight into the live Reels feed playing it
     if (launchTimerRef.current) window.clearTimeout(launchTimerRef.current);
     launchTimerRef.current = window.setTimeout(() => {
       setIsAnalyzing(false);
       setConfirmedPreview(null);
+      setNeedsProductPrompt(false);
       setUrlInput('');
       setOptionalName('');
       setOptionalCategory('auto');
@@ -183,7 +228,7 @@ export const CreatorStudioView: React.FC = () => {
 
   const handleOneClickYouTubePublish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isAnalyzing) return;
+    if (isPublishingRef.current || isAnalyzing) return;
 
     const ytId = extractYouTubeVideoId(urlInput);
     if (!ytId) {
@@ -191,40 +236,105 @@ export const CreatorStudioView: React.FC = () => {
       return;
     }
 
+    isPublishingRef.current = true;
     setErrorMsg(null);
     setIsAnalyzing(true);
     setConfirmedPreview(null);
-    setScanStageText('Video bilgileri ve ürün modeli otomatik algılanıyor...');
+    setScanStageText('Video bilgileri ve gerçek ürün fiyatı algılanıyor...');
 
+    let handedOffToTimer = false;
     try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 11000);
+      let analyzed: AnalyzeReelResponse | null = null;
+      try {
+        const resp = await fetch('/api/analyze-reel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            url: urlInput.trim(),
+            youtube_id: ytId,
+            manual_product_name: optionalName.trim() || undefined,
+            category: optionalCategory !== 'auto' ? optionalCategory : undefined,
+          }),
+        });
+        if (resp.ok) {
+          analyzed = (await resp.json()) as AnalyzeReelResponse;
+        }
+      } finally {
+        window.clearTimeout(timer);
+      }
+
+      if (analyzed?.needs_product_name && !optionalName.trim()) {
+        setNeedsProductPrompt(true);
+        setShowOptionalEdit(true);
+        setIsAnalyzing(false);
+        setErrorMsg(
+          'Videodan ürün adı otomatik okunamadı — lütfen aşağıya ürün adını 1 satırda yazıp tekrar yayınlayın.'
+        );
+        return;
+      }
+
+      if (analyzed?.ok && analyzed.product_name && analyzed.price_usd) {
+        const resolvedCategory: ReelCategory =
+          optionalCategory !== 'auto'
+            ? optionalCategory
+            : analyzed.category || inferCategoryFromFilename(analyzed.product_name);
+        const primaryStore = resolvePrimaryStore(
+          resolvedCategory,
+          analyzed.product_name,
+          analyzed.stores?.[0]?.name as StoreName | undefined
+        );
+
+        handedOffToTimer = true;
+        await finalizeAndPublish({
+          youtubeId: ytId,
+          posterUrl: analyzed.thumbnail_url || getYouTubeThumbnailUrl(ytId),
+          productName: canonicalizeProductTitle(analyzed.product_name),
+          brand: analyzed.brand,
+          channelName: analyzed.channel_name || 'Comflu İçerik Üreticisi',
+          category: resolvedCategory,
+          store: primaryStore,
+          price: analyzed.price_usd,
+          priceSource: analyzed.price_source === 'verified' ? 'verified' : 'estimated',
+          stores: analyzed.stores,
+          createdAt: new Date().toISOString(),
+        });
+        return;
+      }
+
+      // Fallback only if /api/analyze-reel itself was unreachable (offline preview)
       const meta = await fetchYouTubeOEmbedMeta(ytId, 2800);
       const rawTitle = meta?.title || '';
       const rawChannel = meta?.authorName || 'Comflu İçerik Üreticisi';
-      const spec = findCanonicalProductSpec(`${rawTitle} ${rawChannel}`);
+      const spec = findCanonicalProductSpec(`${rawTitle} ${rawChannel} ${optionalName}`);
 
-      const cleanedFallback = cleanProductTitle(rawTitle);
+      if (!spec && !optionalName.trim() && !cleanProductTitle(rawTitle)) {
+        setNeedsProductPrompt(true);
+        setShowOptionalEdit(true);
+        setIsAnalyzing(false);
+        setErrorMsg(
+          'Videodan ürün adı otomatik okunamadı — lütfen aşağıya ürün adını yazıp tekrar yayınlayın.'
+        );
+        return;
+      }
+
       const detectedName = optionalName.trim()
         ? canonicalizeProductTitle(optionalName.trim())
-        : spec?.canonicalName ||
-          (cleanedFallback ? canonicalizeProductTitle(cleanedFallback) : 'Öne Çıkan Ürün');
-
+        : spec?.canonicalName || canonicalizeProductTitle(cleanProductTitle(rawTitle));
       const resolvedCategory: ReelCategory =
         optionalCategory !== 'auto'
           ? optionalCategory
           : spec?.category || inferCategoryFromFilename(`${rawTitle} ${detectedName}`);
-
-      const basePrice = spec?.typicalUSD ?? getDefaultPriceForCategory(resolvedCategory, 0);
       const validatedPrice = validateRealisticPrice(
         spec?.canonicalName || detectedName,
         resolvedCategory,
-        basePrice
+        spec?.typicalUSD ?? getDefaultPriceForCategory(resolvedCategory, 0)
       );
-      const primaryStore = resolvePrimaryStore(
-        resolvedCategory,
-        detectedName,
-        spec?.primaryStore
-      );
+      const primaryStore = resolvePrimaryStore(resolvedCategory, detectedName, spec?.primaryStore);
 
+      handedOffToTimer = true;
       await finalizeAndPublish({
         youtubeId: ytId,
         posterUrl: meta?.thumbnailUrl || getYouTubeThumbnailUrl(ytId),
@@ -233,35 +343,22 @@ export const CreatorStudioView: React.FC = () => {
         category: resolvedCategory,
         store: primaryStore,
         price: validatedPrice,
+        priceSource: 'estimated',
         createdAt: new Date().toISOString(),
       });
     } catch {
-      const fallbackCat: ReelCategory =
-        optionalCategory !== 'auto' ? optionalCategory : 'Tech';
-      const fallbackName = optionalName.trim()
-        ? canonicalizeProductTitle(optionalName.trim())
-        : 'Öne Çıkan Teknoloji Ürünü';
-      const validatedPrice = validateRealisticPrice(
-        fallbackName,
-        fallbackCat,
-        getDefaultPriceForCategory(fallbackCat, 0)
-      );
-
-      await finalizeAndPublish({
-        youtubeId: ytId,
-        posterUrl: getYouTubeThumbnailUrl(ytId),
-        productName: fallbackName,
-        channelName: 'Comflu İçerik Üreticisi',
-        category: fallbackCat,
-        store: resolvePrimaryStore(fallbackCat, fallbackName),
-        price: validatedPrice,
-        createdAt: new Date().toISOString(),
-      });
+      setErrorMsg('Video analizi sırasında geçici bir hata oluştu. Lütfen tekrar deneyin.');
+      setIsAnalyzing(false);
+    } finally {
+      if (!handedOffToTimer) {
+        setIsAnalyzing(false);
+      }
+      isPublishingRef.current = false;
     }
   };
 
-  const handleGalleryVideoPicked = (files: FileList | null) => {
-    if (!files || files.length === 0 || isAnalyzing) return;
+  const handleGalleryVideoPicked = async (files: FileList | null) => {
+    if (!files || files.length === 0 || isPublishingRef.current || isAnalyzing) return;
     const file = Array.from(files).find(
       (f) => f.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(f.name)
     );
@@ -270,39 +367,76 @@ export const CreatorStudioView: React.FC = () => {
       return;
     }
 
+    isPublishingRef.current = true;
     setErrorMsg(null);
     setIsAnalyzing(true);
     setConfirmedPreview(null);
     setScanStageText('Video taranıyor ve ürün fiyatı hesaplanıyor...');
 
-    const objectUrl = URL.createObjectURL(file);
-    const parsed = parseFilenameToProductMeta(file.name);
-    const spec = findCanonicalProductSpec(`${file.name} ${parsed.productName}`);
+    let handedOffToTimer = false;
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const parsed = parseFilenameToProductMeta(file.name);
+      const spec = findCanonicalProductSpec(`${file.name} ${parsed.productName} ${optionalName}`);
 
-    const detectedName = optionalName.trim()
-      ? canonicalizeProductTitle(optionalName.trim())
-      : spec?.canonicalName || canonicalizeProductTitle(parsed.productName);
-    const resolvedCategory: ReelCategory =
-      optionalCategory !== 'auto' ? optionalCategory : spec?.category || parsed.category;
-    const validatedPrice = validateRealisticPrice(
-      spec?.canonicalName || detectedName,
-      resolvedCategory,
-      spec?.typicalUSD ?? getDefaultPriceForCategory(resolvedCategory, 0)
-    );
-    const primaryStore = resolvePrimaryStore(resolvedCategory, detectedName, spec?.primaryStore);
+      let analyzed: AnalyzeReelResponse | null = null;
+      try {
+        const resp = await fetch('/api/analyze-reel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            manual_product_name: optionalName.trim() || undefined,
+            category: optionalCategory !== 'auto' ? optionalCategory : undefined,
+          }),
+        });
+        if (resp.ok) {
+          analyzed = (await resp.json()) as AnalyzeReelResponse;
+        }
+      } catch {
+        // Fall back to local filename parser
+      }
 
-    window.setTimeout(() => {
-      void finalizeAndPublish({
+      const detectedName = optionalName.trim()
+        ? canonicalizeProductTitle(optionalName.trim())
+        : analyzed?.product_name
+        ? canonicalizeProductTitle(analyzed.product_name)
+        : spec?.canonicalName || canonicalizeProductTitle(parsed.productName);
+      const resolvedCategory: ReelCategory =
+        optionalCategory !== 'auto'
+          ? optionalCategory
+          : analyzed?.category || spec?.category || parsed.category;
+      const validatedPrice = validateRealisticPrice(
+        spec?.canonicalName || detectedName,
+        resolvedCategory,
+        analyzed?.price_usd ?? spec?.typicalUSD ?? getDefaultPriceForCategory(resolvedCategory, 0)
+      );
+      const primaryStore = resolvePrimaryStore(
+        resolvedCategory,
+        detectedName,
+        (analyzed?.stores?.[0]?.name as StoreName | undefined) || spec?.primaryStore
+      );
+
+      handedOffToTimer = true;
+      await finalizeAndPublish({
         videoUrl: objectUrl,
         posterUrl: getDefaultPosterForCategory(resolvedCategory),
         productName: detectedName,
+        brand: analyzed?.brand,
         channelName: 'Comflu İçerik Üreticisi',
         category: resolvedCategory,
         store: primaryStore,
         price: validatedPrice,
+        priceSource: analyzed?.price_source === 'verified' ? 'verified' : 'estimated',
+        stores: analyzed?.stores,
         createdAt: new Date().toISOString(),
       });
-    }, 350);
+    } finally {
+      if (!handedOffToTimer) {
+        setIsAnalyzing(false);
+      }
+      isPublishingRef.current = false;
+    }
   };
 
   return (
@@ -433,6 +567,7 @@ export const CreatorStudioView: React.FC = () => {
                       onChange={(e) => {
                         setUrlInput(e.target.value);
                         if (errorMsg) setErrorMsg(null);
+                        if (needsProductPrompt) setNeedsProductPrompt(false);
                       }}
                       placeholder="https://www.youtube.com/shorts/..."
                       className="h-13 w-full rounded-2xl border border-black/[0.1] bg-[#F5F5F7] pl-11 pr-4 text-sm text-[#0B0B0F] placeholder:text-[#71717A] outline-none transition-all focus:border-[#2563EB] focus:bg-white dark:border-white/[0.12] dark:bg-[#0B0C10] dark:text-white dark:placeholder:text-white/35 dark:focus:border-[#3B82F6] dark:focus:bg-[#0F1117]"

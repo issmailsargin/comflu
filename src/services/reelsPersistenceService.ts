@@ -424,16 +424,17 @@ export async function persistReelGlobally(
 
       if (response.ok) {
         const savedJson = await response.json();
-        const parsedSaved = parsePersistedRecord(savedJson, 0);
+        const savedRemotely = savedJson?.persisted === 'cloud';
+        const parsedSaved = parsePersistedRecord(savedJson?.reel || savedJson, 0);
         if (parsedSaved) {
           const updatedCache = loadLocalPersistedReelsCache();
           saveLocalPersistedReelsCache([
             parsedSaved,
             ...updatedCache.filter((r) => r.youtube_id !== parsedSaved.youtube_id),
           ]);
-          return { savedRemotely: true, record: parsedSaved };
+          return { savedRemotely, record: parsedSaved };
         }
-        return { savedRemotely: true, record: optimisticRecord };
+        return { savedRemotely, record: optimisticRecord };
       }
     } finally {
       window.clearTimeout(timeoutId);

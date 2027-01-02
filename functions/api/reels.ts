@@ -175,15 +175,25 @@ export async function onRequestPost(context: PagesRequestContext): Promise<Respo
 
   try {
     const kv = context.env?.COMFLU_REELS_KV;
+    let persisted: 'cloud' | 'local' = 'local';
     if (kv) {
       const existingRaw = await kv.get<PersistedReelItem[]>(KV_KEY, 'json');
       const existing = Array.isArray(existingRaw) ? existingRaw : [];
       const deduped = existing.filter((item) => item?.youtube_id !== youtubeId);
       const updated = [savedItem, ...deduped].slice(0, MAX_STORED_REELS);
       await kv.put(KV_KEY, JSON.stringify(updated));
+      persisted = 'cloud';
     }
-    return jsonResponse(savedItem, 201);
+    return jsonResponse(
+      {
+        ok: true,
+        persisted,
+        reel: savedItem,
+        ...savedItem,
+      },
+      201
+    );
   } catch {
-    return jsonResponse({ error: 'Reel kaydedilirken sunucu hatası oluştu.' }, 500);
+    return jsonResponse({ ok: false, error: 'Reel kaydedilirken sunucu hatası oluştu.' }, 500);
   }
 }
